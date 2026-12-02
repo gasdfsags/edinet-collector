@@ -80,6 +80,8 @@ for r in csv.DictReader(open(IN,encoding='utf-8-sig')):
                     if best is None or k<best[2]: best=(x,dd,k)
                     break
         return best
+    with open(f'{OD}/links_{code}.csv','w',newline='',encoding='utf-8') as lf:
+        lw=csv.writer(lf); lw.writerow(['pages',pages]); [lw.writerow([x,tx,CTX.get(x,'')[-80:]]) for x,tx in found if re.search(r'配当|短信|決算|pdf',norm(tx+x),re.I)]
     for kind,kw,mx in (('方針',r'配当方針',d),('短信',r'決算短信',d)):
         p=pick(kw,mx)
         if not p: W.writerow([code,t,kind,top,'','',f'開けず（IR の頁 {pages} 枚で見つからない）']); continue
