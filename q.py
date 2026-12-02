@@ -17,7 +17,8 @@ KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','Operat
  'TreasuryShares','CashAndDeposits','CashAndCashEquivalents','NetCashProvidedByUsedIn','ForecastOf','Forecast',
  # 12/2 22:40 足し（調査方針のレビュー）: 貸借の数。受注・売掛・在庫・前受け・借入・株数
  'ContractLiabilities','AdvancesReceived','ContractAssets','Receivable','WorkInProcess','MerchandiseAndFinishedGoods','RawMaterials','Inventories',
- 'LoansPayable','BondsPayable','Borrowings','Bonds','Liabilities','IssuedShares')
+ 'LoansPayable','BondsPayable','Borrowings','Bonds','Liabilities','IssuedShares',
+ 'UncompletedConstruction','RealEstateForSale')   # 未成工事支出金・未成工事受入金・販売用不動産・仕掛販売用不動産
 def numbers(docid):
     b,ct=get(f'https://api.edinet-fsa.go.jp/api/v2/documents/{docid}?type=5&Subscription-Key={K}',binary=True)
     if 'zip' not in ct and not b[:2]==b'PK': return None,'zipでない'
