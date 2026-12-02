@@ -1,26 +1,20 @@
-# 政府調達の3つのサイトの確かめ（robots と、1ファイルの列の名だけ）。数は出さない。
-import urllib.request,urllib.robotparser,re,io,csv,sys,time
+# 政府調達のサイトの確かめ 2（リンクの名と、規約の要の文だけ）。数は出さない。
+import urllib.request,re,time,html
 UA='numbers-collector (slow)'
 def get(u):
     with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=60) as r: return r.read(),r.headers.get('Content-Type','')
-def ok(u):
-    host=re.match(r'https?://[^/]+',u).group(0); rp=urllib.robotparser.RobotFileParser()
-    try:
-        b,_=get(host+'/robots.txt'); t=b.decode('utf-8','replace'); print('--- robots',host); print(t[:1500])
-        rp.parse(t.splitlines())
-    except Exception as e: print('robots なし',host,getattr(e,'code',e)); return True
-    a=rp.can_fetch(UA,u); print('読んでよいか',u,a); return a
-PAGES=['https://www.cas.go.jp/jp/seisaku/chotatsu/06tyoutasu/rakusatsu/1_buppin/1_buppin.html',
-       'https://www.p-portal.go.jp/pps-web-biz/UZA01/OZA0101','https://www.p-portal.go.jp/pps-web-biz/resources/app/html/sitepolicy.html',
-       'https://info.gbiz.go.jp/hojin/DownloadTop','https://info.gbiz.go.jp/common/docs/policy.pdf']
-for u in PAGES:
-    time.sleep(5)
-    if not ok(u): continue
-    try: b,ct=get(u)
-    except Exception as e: print('読めない',u,getattr(e,'code',e)); continue
-    print('==',u,ct,len(b))
-    if 'html' in ct:
-        t=b.decode('utf-8','replace')
-        for l in sorted(set(re.findall(r'href="([^"]+\.(?:csv|xlsx|xls|zip|pdf))"',t)))[:40]: print('  file',l)
-        for kw in ('利用規約','利用条件','クリエイティブ','CC BY','政府標準利用規約','二次利用','ダウンロード'):
-            if kw in t: print('  語あり',kw)
+def links(u,pat):
+    b,ct=get(u); t=b.decode('utf-8','replace'); print('==',u,ct)
+    for h,x in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>',t,re.S):
+        x=re.sub(r'<[^>]+>|\s+',' ',x).strip()
+        if re.search(pat,h+x): print('  link',h,'|',x[:60])
+    return t
+t=links('https://info.gbiz.go.jp/hojin/DownloadTop',r'(?i)csv|download|調達|規約|zip')
+for kw in ('利用規約','クリエイティブ','二次利用','出典'):
+    for m in re.finditer(kw,t): print('  文',re.sub(r'<[^>]+>|\s+',' ',t[max(0,m.start()-150):m.start()+200])[:300]); break
+time.sleep(5)
+links('https://www.p-portal.go.jp/pps-web-biz/UZA01/OZA0101',r'(?i)csv|download|ダウンロード|落札|実績|オープン')
+time.sleep(5)
+t=get('https://www.p-portal.go.jp/pps-web-biz/resources/app/html/sitepolicy.html')[0].decode('utf-8','replace')
+for kw in ('政府標準利用規約','CC BY','クローラ','自動','機械'):
+    for m in re.finditer(kw,t): print('  p文',kw,re.sub(r'<[^>]+>|\s+',' ',t[max(0,m.start()-150):m.start()+250])[:350]); break
