@@ -24,11 +24,12 @@ KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','Operat
 TX=os.environ.get('TEXT','1' if DT=='120' else '0')=='1'; NUMS=os.environ.get('NUMS','1')=='1'
 def snips(eid,v):
     e=eid.split(':')[-1]; out=[]
-    if 'ProductionOrdersReceivedAndSales' in e: return [[e,'生産受注販売',v[:6000]]]
-    i=v.find('主要な顧客')
-    if i>=0: out.append([e,'主要な顧客',v[max(0,i-50):i+3000]])
-    i=v.find('相手先')
-    if i>=0: out.append([e,'相手先',v[max(0,i-300):i+2700]])
+    for kw in ('生産、受注及び販売の実績','生産，受注及び販売の実績','受注及び販売の実績','販売の実績'):
+        i=v.find(kw)
+        if i>=0: out.append([e,'生産受注販売',v[i:i+6000]]); break
+    if 'Segment' in e or 'MainCustomers' in e:
+        i=v.find('主要な顧客')
+        if i>=0: out.append([e,'主要な顧客',v[max(0,i-50):i+3000]])
     return out
 TXT=[]
 def numbers(docid):
@@ -83,7 +84,10 @@ while d<=end:
             if TX and msg=='ok':
                 with gzip.open(f'{OUT}/texts_{s}.csv.gz','at',newline='',encoding='utf-8') as f:
                     w=csv.writer(f)
-                    for t in (TXT or [['','無し','']]): w.writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime')]+t)
+                    seen=set()
+                    for t in (TXT or [['','無し','']]):
+                        if t[2] in seen: continue
+                        seen.add(t[2]); w.writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime')]+t)
             if rows:
                 with gzip.open(f'{OUT}/numbers_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(rows)
             done.add(r['docID']); n+=1
