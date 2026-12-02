@@ -41,10 +41,18 @@ if os.environ.get('END','-')!='-':
             vote='第19条第2項第9号の2' in unicodedata.normalize('NFKC',reason).replace('第１９条','第19条') or '9号の2' in unicodedata.normalize('NFKC',reason)
             rows=[]
             if vote and res:
-                t=unicodedata.normalize('NFKC',res)[:8000]; gian=''
+                t=unicodedata.normalize('NFKC',res)[:8000]; gian=''; kind=''
+                def kindof(ti):
+                    if '株主提案' in ti: return '株主提案'
+                    for k in ('監査役','取締役','剰余金','定款'):
+                        if k in ti: return '取締役' if k=='取締役' else k
+                    return 'その他'
                 for m in re.finditer(r'第(\d+)号議案|(\d{1,3}(?:\.\d{1,2})?)\s*%',t):
-                    if m.group(1): gian=m.group(1)
-                    else: rows.append([r['docID'],gian,m.group(2)])
+                    if m.group(1): gian=m.group(1); kind=kindof(t[m.end():m.end()+40])
+                    else:
+                        near=t[m.end():m.end()+30]; back=t[max(0,m.start()-30):m.start()]
+                        res_=('否決' if '否決' in near else '可決' if '可決' in near else '否決' if '否決' in back else '可決' if '可決' in back else '')
+                        rows.append([r['docID'],gian,kind,res_,m.group(2)])
             with open(f'{OUT}/docs.csv','a',newline='') as f: csv.writer(f).writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime'),msg,int(vote),len(rows)])
             if rows:
                 with gzip.open(f'{OUT}/pct_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(rows)
