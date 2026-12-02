@@ -4,7 +4,7 @@
 import csv,re,os,sys,time,gzip,json,subprocess,tempfile,unicodedata,urllib.request,urllib.parse,urllib.robotparser,urllib.error,datetime as dt
 UA='Mozilla/5.0 (compatible; personal-research-bot)'
 OD=os.environ['OUTDIR']; os.makedirs(OD+'/texts',exist_ok=True); IN=os.environ['IN']
-NG=('release.tdnet.info','jpx.co.jp','kabutan','minkabu','yahoo','nikkei')
+NG=('release.tdnet.info','jpx.co.jp','xj-storage','kabutan','minkabu','yahoo','nikkei')
 def norm(s): return unicodedata.normalize('NFKC',s)
 _rp={}
 def allowed(u):
@@ -18,8 +18,14 @@ def allowed(u):
     return _rp[b].can_fetch(UA,u)
 def get(u):
     time.sleep(2); r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=40); return r.read(15_000_000),r.headers.get('Content-Type','')
+CTX={}
 def links(h,base):
-    return [(urllib.parse.urljoin(base,m.group(1)),norm(re.sub(r'<[^>]+>|\s+',' ',m.group(2))).strip()) for m in re.finditer(r'<a\s[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>',h,re.S|re.I)]
+    out=[]
+    for m in re.finditer(r'<a\s[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>',h,re.S|re.I):
+        u=urllib.parse.urljoin(base,m.group(1)); t=norm(re.sub(r'<[^>]+>|\s+',' ',m.group(2))).strip()
+        CTX[u]=norm(re.sub(r'<[^>]+>|\s+',' ',h[max(0,m.start()-400):m.start()]))[-200:]   # 前の字（日付が別の欄にある形のため）
+        out.append((u,t))
+    return out
 def text_of(b,ct,u):
     if 'pdf' in ct.lower() or u.lower().endswith('.pdf'):
         fd,f=tempfile.mkstemp(suffix='.pdf'); os.write(fd,b); os.close(fd)
@@ -51,7 +57,7 @@ for r in csv.DictReader(open(IN,encoding='utf-8-sig')):
     def same(u): return urllib.parse.urlparse(u).netloc.split('.')[-2:]==dom
     seen=set(); found=[]; queue=[top]; pages=0
     IRK=r'IR|ir/|investor|投資家|株主|ライブラリ|library|news|ニュース|お知らせ|適時開示|disclosure|release|決算|tanshin|press'
-    while queue and pages<25:
+    while queue and pages<40:
         u=queue.pop(0)
         if u in seen or not allowed(u): continue
         seen.add(u)
@@ -67,6 +73,7 @@ for r in csv.DictReader(open(IN,encoding='utf-8-sig')):
         for x,tx in found:
             s=norm(tx+' '+urllib.parse.unquote(x))
             if not re.search(kw,s): continue
+            s=s+' '+CTX.get(x,'')
             for k in range(0,200):
                 dd=maxday-dt.timedelta(days=k)
                 if any(p in s for p in dpat(dd)):
