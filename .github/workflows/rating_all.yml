@@ -1,0 +1,13 @@
+name: rating_all
+on: workflow_dispatch
+permissions: { contents: read }
+concurrency: { group: rating, cancel-in-progress: false }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { max-parallel: 1, fail-fast: false, matrix: { part: [0,1,2] } }
+    env: {TOKEN: '${{ secrets.PRIVATE_REPO_TOKEN }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/rating_collect.py ${{ matrix.part }} 3
