@@ -156,4 +156,4 @@ def main():
         except Exception as e:
             L.writerow([code,top,'読めない: '+type(e).__name__,len(docs),0])
         out.flush(); lg.flush()
-main()
+if __name__=="__main__": main()
