@@ -1,0 +1,10 @@
+name: sites
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/sites.py
