@@ -31,9 +31,9 @@ def snips(eid,v):
         i=v.find('主要な顧客')
         if i>=0: out.append([e,'主要な顧客',v[max(0,i-50):i+3000]])
     return out
-TXT=[]
+TXT=[]; SEGR=[]; SEG=(DT=='120')
 def numbers(docid):
-    TXT.clear()
+    TXT.clear(); SEGR.clear()
     b,ct=get(f'https://api.edinet-fsa.go.jp/api/v2/documents/{docid}?type=5&Subscription-Key={K}',binary=True)
     if 'zip' not in ct and not b[:2]==b'PK': return None,'zipでない'
     rows=[]
@@ -46,6 +46,10 @@ def numbers(docid):
                 if len(r)<9: continue
                 eid=r[0]
                 if TX and 'TextBlock' in eid and r[8]: TXT.extend(snips(eid,r[8]))
+                # 12/3 足し（H8 稼ぎ頭が替わった会社、方針のレビュー 28 の C）: 有報（120）の、コンテキストに事業（セグメント）が入った数の行だけを segs_*.csv.gz に分けて残す。数だけ。
+                if SEG and 'Segment' in (r[2] or '') and 'TextBlock' not in eid:
+                    try: float((r[8] or '').replace(',','')); SEGR.append([docid,eid,r[2][:160],r[3],r[4],r[5],r[7],r[8][:40]])
+                    except ValueError: pass
                 if not NUMS: continue
                 if not any(k in eid for k in KEEP): continue
                 if 'TextBlock' in eid or eid.split(':')[-1].startswith(('Name','Address')): continue
@@ -88,6 +92,8 @@ while d<=end:
                     for t in (TXT or [['','無し','']]):
                         if t[2] in seen: continue
                         seen.add(t[2]); w.writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime')]+t)
+            if SEGR:
+                with gzip.open(f'{OUT}/segs_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(SEGR)
             if rows:
                 with gzip.open(f'{OUT}/numbers_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(rows)
             done.add(r['docID']); n+=1
