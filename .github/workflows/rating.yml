@@ -1,0 +1,12 @@
+name: rating
+on: workflow_dispatch
+permissions: { contents: read }
+concurrency: { group: rating, cancel-in-progress: false }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: {TOKEN: '${{ secrets.PRIVATE_REPO_TOKEN }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/rating_probe.py
