@@ -1,21 +1,24 @@
-# 政府調達のサイトの確かめ 6（落札実績の2025年の zip を実行機で開き、列の名と件数・法人番号の埋まり方だけ出す。中身は残さない）。
-import urllib.request,http.cookiejar,re,io,zipfile,csv,collections
+# 政府調達のサイトの確かめ 7: 落札実績の全件（2013〜2026年度）を実行機で開き、上場会社の名と合う件数だけを出す。中身は残さず、行も出さない。
+import urllib.request,re,io,zipfile,csv,collections,time,unicodedata
 UA='numbers-collector (slow)'
-op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 def get(u):
-    with op.open(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=180) as r: return r.read(),r.headers.get('Content-Type','')
-B='https://www.p-portal.go.jp'
-b,_=get(B+'/pps-web-biz/UAB02/OAB0201'); t=b.decode('utf-8','replace')
-m=re.search(r'uab02FileDownloadUrl\s*=\s*["\']([^"\']+)',t); print('url の形',m.group(1) if m else None)
-u=(m.group(1) if m.group(1).startswith('http') else B+m.group(1))+'successful_bid_record_info_all_2025.zip'
-z,ct=get(u); print('型',ct,'大きさ',len(z))
-zf=zipfile.ZipFile(io.BytesIO(z))
-for n in zf.namelist():
-    raw=zf.read(n); txt=raw.decode('utf-8-sig','replace'); rows=list(csv.reader(io.StringIO(txt)))
-    print('ファイル',n,'行',len(rows),'列',len(rows[0]))
-    print('一行目',rows[0][:30])
-    w=len(rows[1]) if len(rows)>1 else 0
-    for j in range(w):
-        col=[r[j] for r in rows[1:] if len(r)>j]
-        pat=collections.Counter(re.sub(r'[0-9]','9',re.sub(r'[^\x00-\x7f]','あ',x))[:12] for x in col[:3000]).most_common(2)
-        print(' 列',j,'空でない',sum(1 for x in col if x.strip()),'形',pat)
+    with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=180) as r: return r.read()
+def norm(s):
+    s=unicodedata.normalize('NFKC',s).replace(' ','').replace('　','')
+    for w in ('株式会社','(株)','有限会社','合同会社'): s=s.replace(w,'')
+    return s
+names={}
+for r in csv.DictReader(open('names.csv',encoding='utf-8')): names[norm(r['提出者名'])]=r['証券コード'][:4]
+print('上場の名',len(names))
+U='https://api.p-portal.go.jp/pps-web-biz/UAB03/OAB0301?fileversion=v001&filename=successful_bid_record_info_all_'
+for y in range(2013,2027):
+    try: z=zipfile.ZipFile(io.BytesIO(get(U+f'{y}.zip')))
+    except Exception as e: print(y,'読めない',getattr(e,'code',e)); continue
+    n=hit=0; cos=set(); hb=0
+    for nm in z.namelist():
+        for r in csv.reader(io.StringIO(z.read(nm).decode('utf-8-sig','replace'))):
+            if len(r)<8: continue
+            n+=1; hb+=bool(r[7].strip()); c=names.get(norm(r[6]))
+            if c: hit+=1; cos.add(c)
+    print(y,'件',n,'法人番号あり',hb,'上場の名と合う件',hit,'会社',len(cos))
+    time.sleep(5)
