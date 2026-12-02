@@ -24,7 +24,7 @@ KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','Operat
 TX=os.environ.get('TEXT','1' if DT=='120' else '0')=='1'; NUMS=os.environ.get('NUMS','1')=='1'
 def snips(eid,v):
     e=eid.split(':')[-1]; out=[]
-    for kw in ('生産、受注及び販売の実績','生産，受注及び販売の実績','受注及び販売の実績','販売の実績'):
+    for kw in ('生産、受注及び販売の実績','生産，受注及び販売の実績','受注及び販売の実績','生産、受注及び販売の状況','受注及び販売の状況','販売の実績','販売の状況'):
         i=v.find(kw)
         if i>=0: out.append([e,'生産受注販売',v[i:i+6000]]); break
     if 'Segment' in e or 'MainCustomers' in e:
