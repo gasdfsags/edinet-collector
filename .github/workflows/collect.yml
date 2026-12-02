@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   schedule: [{cron: '7,37 * * * *'}]
   push: {branches: [main]}
-permissions: {contents: read}
+permissions: {contents: read, actions: write}
 concurrency: {group: collect, cancel-in-progress: false}
 jobs:
   run:
@@ -18,7 +18,7 @@ jobs:
           [ -z "$TOKEN" ] && { echo 'トークンなし'; exit 0; }
           git clone -q --depth 1 --single-branch -b edinet-public "https://x-access-token:${TOKEN}@github.com/gasdfsags/investment-os.git" priv
           cd priv; git config user.name collector; git config user.email collector@users.noreply.github.com; cd ..
-          DEADLINE=$(( $(date +%s) + 320*60 )); export DEADLINE
+          DEADLINE=$(( $(date +%s) + 335*60 )); export DEADLINE
           push() { cd priv; git add -A; git commit -qm "collect $(date -u +%FT%H%M)" >/dev/null || true; for k in 1 2 3 4; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase >/dev/null 2>&1; sleep $((k*5)); done; cd ..; }
           grep -v '^#' priv/job.txt | while read OUT DOCTYPE START END TG EX; do
             [ -z "$OUT" ] && continue
@@ -32,3 +32,5 @@ jobs:
               echo '止めた'; exit 1
             done
           done
+          # 締め切りで切れた時は、30分の予定を待たずに次の回をすぐ始める
+          if [ $(date +%s) -ge $DEADLINE ]; then GH_TOKEN=${{ github.token }} gh workflow run collect.yml --ref main -R ${{ github.repository }} || true; fi
