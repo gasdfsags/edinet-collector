@@ -20,7 +20,8 @@ def name(p): return re.sub(r'[^A-Za-z0-9._-]','_',p)[:120]
 H='nikkeiyosoku.com'
 st,rb=get(f'https://{H}/robots.txt')
 rp=urllib.robotparser.RobotFileParser(); rp.parse(rb.decode('utf-8','replace').splitlines())
-for p in ['/aboutus/','/terms/','/kiyaku/','/stock/rating/','/stock/rating/6284/','/premium/rating']:
+# 段3: 証券会社ごとのページの形と遡れる深さ
+for p in ['/stock/rating/company/5/','/stock/rating/company/5/?page=2','/stock/rating/company/5/?page=50','/stock/rating/company/']:
     u=f'https://{H}{p}'
     if not rp.can_fetch(UA,u): print(' 禁止',p); continue
-    time.sleep(10); s_,b=get(u); print(' ',p,s_,len(b)); put(f'{H}/s2_'+name(p)+'.html',b)
+    time.sleep(10); s_,b=get(u); print(' ',p,s_,len(b)); put(f'{H}/s3_'+name(p)+'.html',b)
