@@ -21,21 +21,25 @@ def keepv(lab,v):
     if '根拠条文' in lab: return ' '.join(re.findall(r'第\d+条(?:の\d+)?(?:第\d+項)?',v))[:60]   # 条の番号だけ残す
     return v[:40]
 t0=time.time(); n=0; bad=0
+PROBE='probe' in OUT   # 12/3 試し: 60日間の取得・処分の欄の要素の名を見る（非公開の側だけ）
 for d in ids:
     if d in done: continue
     if (DL>0 and time.time()>DL) or n>=MAX: break
     try:
-        b=get(f"https://api.edinet-fsa.go.jp/api/v2/documents/{d}?type=5&Subscription-Key={K}"); rows=[]
+        b=get(f"https://api.edinet-fsa.go.jp/api/v2/documents/{d}?type=5&Subscription-Key={K}"); rows=[]; prow=[]
         if b[:2]==b'PK':
             with zipfile.ZipFile(io.BytesIO(b)) as z:
                 for nm in z.namelist():
                     if not nm.endswith('.csv'): continue
                     for x in csv.reader(io.StringIO(z.read(nm).decode('utf-16','replace')),delimiter='\t'):
+                        if PROBE and len(x)>=9 and ('60' in x[1] or '取得又は処分' in x[1] or '市場' in x[1] or '60' in x[0]): prow.append([d,x[0].split(':')[-1][:120],x[1][:60],x[2][:80],len(x[8]),x[8][:600].replace('\n',' ')])
                         if len(x)>=9 and 'TextBlock' not in x[0] and any(k in x[1] for k in KW): rows.append([d,x[0].split(':')[-1][:90],x[1][:50],x[2][:60],keepv(x[1],x[8])])
         else: bad+=1
         del b
         with open(f'{OUT}/docs.csv','a',newline='') as f: csv.writer(f).writerow([d,len(rows)])
         with open(f'{OUT}/numbers.csv','a',newline='') as f: csv.writer(f).writerows(rows)
+        if prow:
+            with open(f'{OUT}/probe.csv','a',newline='') as f: csv.writer(f).writerows(prow)
         n+=1
         if n%400==0 or n==45: log('途中',n,'zipでない',bad); push()
     except Exception as e:
