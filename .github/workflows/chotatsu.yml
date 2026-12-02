@@ -1,7 +1,6 @@
 name: chotatsu
 on:
-  workflow_dispatch:
-  schedule: [{cron: '23 22 * * *'}]
+  workflow_dispatch:   # 12/2 H4 閉じ: 毎朝の取りは止めた
 permissions: { contents: read }
 concurrency: { group: chotatsu }
 jobs:
