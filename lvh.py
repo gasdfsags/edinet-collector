@@ -16,7 +16,9 @@ DL=float(os.environ.get('DEADLINE','0') or 0); MAX=int(os.environ.get('MAXDOCS',
 done=set(l.split(',')[0] for l in open(f'{OUT}/docs.csv')) if os.path.exists(f'{OUT}/docs.csv') else set()
 KW=('保有割合','義務発生日','保有株券等の数','発行済株式等総数','取得資金','取得又は処分','自己資金','借入金',
     '根拠条文','新株予約権','株券又は投資証券','潜在株式','新株予約権付社債','対象有価証券カバードワラント','株券預託証券')   # 12/2 18:05 足し（調査方針のレビュー）: 特例かどうかと潜在株式の数
-import re
+import re,unicodedata
+# 12/3 足し（児玉のスレッド）: 最近60日間の取得又は処分の表から、日・株数・市場内外・取得処分だけを残す（名と単価は残さない）
+R60=re.compile(r'(\d{4}年\d{1,2}月\d{1,2}日)[^\d]{0,20}?(\d{1,3}(?:,\d{3})*)\s*(?:\d{1,3}\.\d{1,2}|－|-)?\s*(市場内|市場外)\S{0,4}?\s*(取得|処分)')
 def keepv(lab,v):
     if '根拠条文' in lab: return ' '.join(re.findall(r'第\d+条(?:の\d+)?(?:第\d+項)?',v))[:60]   # 条の番号だけ残す
     return v[:40]
@@ -33,6 +35,8 @@ for d in ids:
                     if not nm.endswith('.csv'): continue
                     for x in csv.reader(io.StringIO(z.read(nm).decode('utf-16','replace')),delimiter='\t'):
                         if PROBE and len(x)>=9 and ('60' in x[1] or '取得又は処分' in x[1] or '市場' in x[1] or '60' in x[0]): prow.append([d,x[0].split(':')[-1][:120],x[1][:60],x[2][:80],len(x[8]),x[8][:600].replace('\n',' ')])
+                        if len(x)>=9 and 'DuringLast60DaysTextBlock' in x[0] and len(x[8])>5:
+                            for m in R60.finditer(unicodedata.normalize('NFKC',x[8])): rows.append([d,'Last60','60日間の取得又は処分',x[2][:60],f"{m.group(1)}|{m.group(2).replace(',','')}|{m.group(3)}|{m.group(4)}"])
                         if len(x)>=9 and 'TextBlock' not in x[0] and any(k in x[1] for k in KW): rows.append([d,x[0].split(':')[-1][:90],x[1][:50],x[2][:60],keepv(x[1],x[8])])
         else: bad+=1
         del b
