@@ -14,7 +14,10 @@ def get(u,binary=False):
 # 抜く要素（日本基準・IFRS・米国基準の、経営成績の表と損益・貸借の主な行）
 KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','OperatingIncome','OperatingProfitLoss','OrdinaryIncome','ProfitLoss','NetIncome',
  'EarningsLossPerShare','GrossProfit','TotalAssets','NetAssets','EquityAttributableToOwnersOfParent','ShareholdersEquity','TotalNumberOfIssuedShares','NumberOfIssuedShares',
- 'TreasuryShares','CashAndDeposits','CashAndCashEquivalents','NetCashProvidedByUsedIn','ForecastOf','Forecast')
+ 'TreasuryShares','CashAndDeposits','CashAndCashEquivalents','NetCashProvidedByUsedIn','ForecastOf','Forecast',
+ # 12/2 22:40 足し（調査方針のレビュー）: 貸借の数。受注・売掛・在庫・前受け・借入・株数
+ 'ContractLiabilities','AdvancesReceived','ContractAssets','Receivable','WorkInProcess','MerchandiseAndFinishedGoods','RawMaterials','Inventories',
+ 'LoansPayable','BondsPayable','Borrowings','Bonds','Liabilities','IssuedShares')
 def numbers(docid):
     b,ct=get(f'https://api.edinet-fsa.go.jp/api/v2/documents/{docid}?type=5&Subscription-Key={K}',binary=True)
     if 'zip' not in ct and not b[:2]==b'PK': return None,'zipでない'
