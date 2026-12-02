@@ -1,10 +1,11 @@
-# gBizINFO の一括ダウンロードの形の確かめ（リンクと form の名だけ）
-import urllib.request,http.cookiejar,re
+# robots の確かめ（Yahoo の資料置き場）
+import urllib.request,urllib.robotparser,datetime
 UA='numbers-collector (slow)'
-op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-t=op.open(urllib.request.Request('https://info.gbiz.go.jp/hojin/DownloadTop',headers={'User-Agent':UA}),timeout=60).read().decode('utf-8','replace')
-for m in re.finditer(r'<form[^>]*>',t): print('form',m.group(0)[:200])
-for m in re.finditer(r'<(?:input|select|option|button)[^>]*>',t): print(' ',m.group(0)[:180])
-for m in re.finditer(r'(?:onclick|href)="([^"]*(?:ownload|zip|csv)[^"]*)"',t): print(' act',m.group(1)[:200])
-for m in re.finditer(r'function\s+\w*[Dd]own\w*[^{]*\{[^}]{0,500}',t): print('js',m.group(0)[:500])
-i=t.find('基本情報'); print(re.sub(r'\s+',' ',re.sub('<[^>]+>',' ',t[max(0,i-500):i+1500]))[:1500])
+h='https://finance-frontend-pc-dist.west.edge.storage-yahoo.jp'
+print('読んだ日時(UTC)',datetime.datetime.utcnow().isoformat())
+try:
+    r=urllib.request.urlopen(urllib.request.Request(h+'/robots.txt',headers={'User-Agent':UA}),timeout=30)
+    t=r.read().decode('utf-8','replace'); print('status',r.status); print(t[:2000])
+    rp=urllib.robotparser.RobotFileParser(); rp.parse(t.splitlines())
+    for ua in (UA,'*','Googlebot'): print('読んでよいか',ua,rp.can_fetch(ua,h+'/disclosure/20261111/20261111572823.pdf'))
+except Exception as e: print('robots 読めない',getattr(e,'code',''),type(e).__name__)
