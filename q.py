@@ -19,7 +19,20 @@ KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','Operat
  'ContractLiabilities','AdvancesReceived','ContractAssets','Receivable','WorkInProcess','MerchandiseAndFinishedGoods','RawMaterials','Inventories',
  'LoansPayable','BondsPayable','Borrowings','Bonds','Liabilities','IssuedShares',
  'UncompletedConstruction','RealEstateForSale')   # 未成工事支出金・未成工事受入金・販売用不動産・仕掛販売用不動産
+# 12/2 23:30 足し（PLY さんの許し 12/2 23:28「残してよい」）: 有報（120）では文章の欄の一部を、非公開の側の texts_*.csv.gz にだけ書く。標準出力には出さない。
+# H2: 「主要な顧客」の語から 3,000字、「相手先」の語の 300字前から 3,000字。H5: 「生産、受注及び販売の実績」の欄の頭から 6,000字。
+TX=os.environ.get('TEXT','1' if DT=='120' else '0')=='1'; NUMS=os.environ.get('NUMS','1')=='1'
+def snips(eid,v):
+    e=eid.split(':')[-1]; out=[]
+    if 'ProductionOrdersReceivedAndSales' in e: return [[e,'生産受注販売',v[:6000]]]
+    i=v.find('主要な顧客')
+    if i>=0: out.append([e,'主要な顧客',v[max(0,i-50):i+3000]])
+    i=v.find('相手先')
+    if i>=0: out.append([e,'相手先',v[max(0,i-300):i+2700]])
+    return out
+TXT=[]
 def numbers(docid):
+    TXT.clear()
     b,ct=get(f'https://api.edinet-fsa.go.jp/api/v2/documents/{docid}?type=5&Subscription-Key={K}',binary=True)
     if 'zip' not in ct and not b[:2]==b'PK': return None,'zipでない'
     rows=[]
@@ -31,6 +44,8 @@ def numbers(docid):
             for r in csv.reader(io.StringIO(t),delimiter='\t'):
                 if len(r)<9: continue
                 eid=r[0]
+                if TX and 'TextBlock' in eid and r[8]: TXT.extend(snips(eid,r[8]))
+                if not NUMS: continue
                 if not any(k in eid for k in KEEP): continue
                 if 'TextBlock' in eid or eid.split(':')[-1].startswith(('Name','Address')): continue
                 if re.search(r'_E\d{5}', r[2] or ''): continue   # 会社ごとの独自の member（名前が入りうる）は残さない
@@ -65,6 +80,10 @@ while d<=end:
             except Exception as e: rows,msg=None,'読めない:'+str(getattr(e,'code',''))
             time.sleep(5)
             with open(f'{OUT}/docs.csv','a',newline='') as f: csv.writer(f).writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime'),r.get('periodStart'),r.get('periodEnd'),r.get('docTypeCode'),msg,len(rows or [])])
+            if TX and msg=='ok':
+                with gzip.open(f'{OUT}/texts_{s}.csv.gz','at',newline='',encoding='utf-8') as f:
+                    w=csv.writer(f)
+                    for t in (TXT or [['','無し','']]): w.writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime')]+t)
             if rows:
                 with gzip.open(f'{OUT}/numbers_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(rows)
             done.add(r['docID']); n+=1
