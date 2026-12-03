@@ -20,7 +20,9 @@ def rows(h):
     out=[]
     for tr in re.findall(r'<tr[^>]*>(.*?)</tr>',h,flags=re.S):
         td=[' '.join(html.unescape(re.sub(r'<[^>]+>',' ',x)).split()) for x in re.findall(r'<td[^>]*>(.*?)</td>',tr,flags=re.S)]
-        if td and re.match(r'20\d\d/\d\d/\d\d$',td[0]): out.append(td[:7]+['']*(7-len(td[:7])))
+        if td and re.match(r'20\d\d/\d\d/\d\d$',td[0]):
+            m=re.search(r'[?&](?:amp;)?f=(\d+)',tr)
+            out.append(td[:7]+['']*(7-len(td[:7]))+[m.group(1) if m else ''])
     return out
 n=err=0; stop=''
 for c in codes:
@@ -68,7 +70,7 @@ for c in codes:
     st.setdefault('back',{})[c]=back
     os.makedirs(f'{P}/rows',exist_ok=True)
     with open(f'{P}/rows/{c}.csv','w',newline='',encoding='utf-8') as f:
-        w=csv.writer(f); w.writerow(['計算日','空売り者','残高割合','増減率','残高数量','増減量','備考']); w.writerows(rs)
+        w=csv.writer(f); w.writerow(['計算日','空売り者','残高割合','増減率','残高数量','増減量','備考','f']); w.writerows(rs)
     st['done'][c]=len(rs); n+=1
     if n%100==0: print('途中',n,flush=True); json.dump(st,open(st_p,'w'),ensure_ascii=False)
     if n<=2: open(f'{P}/sample_{c}.html','w',encoding='utf-8').write(h)
