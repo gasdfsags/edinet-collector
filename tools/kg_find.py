@@ -9,14 +9,17 @@ S.setdefault('last_run',''); S.setdefault('seen',{}); S.setdefault('sfx',{})   #
 JST=dt.timezone(dt.timedelta(hours=9)); now=dt.datetime.now(JST); day=now.strftime('%Y%m%d'); nows=now.strftime('%Y-%m-%d %H:%M:%S')
 since0=(now-dt.timedelta(days=1)).strftime('%Y-%m-%d 00:00:00')   # 初めて読む会社だけ、昨日からの行に印
 JP=re.compile(r'[぀-ヿ一-鿿]'); N=lambda s: re.sub(r'\s+','',unicodedata.normalize('NFKC',s))
+GAP=float(os.environ.get('GAP','2'))
 DL=time.time()+float(os.environ.get('MINUTES','95'))*60
+ERR={}
 def get(u):
     for t in range(3):
         try:
             with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as r: return r.read().decode('utf-8','ignore')
         except urllib.error.HTTPError as e:
             if e.code==404: return ''
-        except Exception: pass
+            ERR[e.code]=ERR.get(e.code,0)+1
+        except Exception as e: ERR[type(e).__name__]=ERR.get(type(e).__name__,0)+1
         time.sleep(20*(t+1))
     return None
 def rows(body):
@@ -35,21 +38,24 @@ for r in C:
     if time.time()>DL: break
     c=r['code']; seen=set(S['seen'].get(c,[])); got=[]
     sx=S['sfx'].get(c,'T')
-    b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(1)
+    b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(GAP)
     if b=='':   # .T に無い会社（名証・札証・福証だけ）: .N .S .F の順に試す
         for sx in ('T','N','S','F'):
-            b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(1)
+            b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(GAP)
             if b: S['sfx'][c]=sx; break
         if b=='': nf.append(c); n+=1; bad=0; continue
     for pg in range(1,6):
-        if pg>1: b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure?page={pg}'); time.sleep(1)
+        if pg>1: b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure?page={pg}'); time.sleep(GAP)
         if b is None: break
         rs=rows(b); got+=rs
         if not seen or not rs or any(key(x) in seen for x in rs): break   # あふれ: 1頁が全部初めて見る番号の時だけ次の頁へ
         over+=1
     if b is None and not got:
         bad+=1; miss+=1
-        if bad>=3: break
+        if bad>=3:   # 3社続けて読めない: 5分休んで続ける。3回目でやめる
+            pause=locals().get('pause',0)+1
+            if pause>=3: break
+            time.sleep(300); bad=0
         continue
     bad=0; n+=1
     for pub,ti,doc,td in got:
@@ -72,5 +78,6 @@ full=n>=len(C)*0.9
 if full: S['last_run']=nows   # 9割を読めた回だけ「前の回」として覚える
 json.dump(S,open(SF,'w'),ensure_ascii=False)
 print('読んだ社',n,'/',len(C),'読めず',miss,'あふれ',over,'題',len(T),'印',len(M))
+print('読めなかった時の型',ERR)
 print('どの市場でも頁が無い会社',len(nf),' '.join(nf))
 if not full: raise SystemExit(3)
