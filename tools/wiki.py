@@ -47,13 +47,14 @@ if MODE=='map':
                 bad+=1; continue
             except Exception: bad+=1; time.sleep(5); continue
             time.sleep(1)
-            if 'mw-disambig' in h or '曖昧さ回避' in h[:20000] and 'disambig' in h: amb+=1; continue
+            if 'id="disambigbox"' in h or 'Category:曖昧さ回避' in h: amb+=1; continue
             body=re.sub(r'<[^>]+>',' ',h); body=re.sub(r'\s+',' ',H.unescape(body))
             if re.search(r'(東証|名証|札証|福証|東京証券取引所|JASDAQ|マザーズ|グロース|スタンダード|プライム)[^0-9]{0,40}'+re.escape(c)+r'(?![0-9])',body):
                 m=re.search(r'<link rel="canonical" href="https://ja.wikipedia.org/wiki/([^"]+)"',h)
                 got=urllib.parse.unquote(m.group(1)) if m else cand; how=cand; break
         n+=1
         w.writerow([c,got or '',how]); f.flush()
+        if os.environ.get('DEBUG') and not got: print('結び付かない',c)
         if got: hit+=1
         if bad>30: break
     f.close(); print('見た会社',n,'記事が結び付いた',hit,'あいまいさ回避',amb,'失敗',bad); raise SystemExit
