@@ -10,6 +10,7 @@ def robots(host):
     rp=urllib.robotparser.RobotFileParser()
     try: rp.parse(get(f'https://{host}/robots.txt','text/plain').decode('utf-8','replace').splitlines()); return rp
     except Exception as e: print(host,'robots を読めない',getattr(e,'code','')); return None
+ERR={}
 PV='https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/ja.wikipedia/all-access/user/'
 if MODE=='probe':
     for h,path in [('wikimedia.org','/api/rest_v1/metrics/pageviews/per-article/ja.wikipedia/all-access/user/X/daily/2016010100/2016010200'),('query.wikidata.org','/sparql?query=x'),('ja.wikipedia.org','/w/api.php?action=query')]:
@@ -73,11 +74,11 @@ if MODE=='views':
         except urllib.error.HTTPError as e:
             if e.code==404: items=[]; nf+=1
             else:
-                bad+=1; time.sleep(5)
+                bad+=1; ERR[e.code]=ERR.get(e.code,0)+1; time.sleep(5)
                 if bad>20: break
                 continue
-        except Exception:
-            bad+=1; time.sleep(5)
+        except Exception as e:
+            bad+=1; ERR[type(e).__name__]=ERR.get(type(e).__name__,0)+1; time.sleep(5)
             if bad>20: break
             continue
         time.sleep(1); n+=1
@@ -85,4 +86,4 @@ if MODE=='views':
         day=dt.date(2015,7,1); last=dt.datetime.strptime(end,'%Y%m%d').date(); v=[]
         while day<=last: v.append(str(d.get(day.strftime('%Y%m%d'),0))); day+=dt.timedelta(days=1)
         f.write(f"{r['code']},{r['title'].replace(',','，')},20150701,{' '.join(v)}\n")
-    f.close(); print('読んだ記事',n,'閲覧数なし',nf,'失敗',bad,'残り',len(M)-len(done)-n)
+    f.close(); print('失敗の型',ERR); print('読んだ記事',n,'閲覧数なし',nf,'失敗',bad,'残り',len(M)-len(done)-n)
