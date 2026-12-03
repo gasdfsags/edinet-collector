@@ -4,6 +4,12 @@ import os,re,csv,json,html,time,unicodedata,datetime as dt,urllib.request,urllib
 P='priv/kg'; PUB='kg'; os.makedirs(f'{P}/titles',exist_ok=True); os.makedirs(f'{P}/marks',exist_ok=True); os.makedirs(PUB,exist_ok=True)
 KG=re.compile(open(f'{P}/kg_re.txt',encoding='utf-8').read().strip())
 C=list(csv.DictReader(open(f'{P}/codes.csv',encoding='utf-8')))
+# 月次の151社（gj_codes.csv）は PBR に関わらず読む。PBR の表に無い会社は足し、有る会社は gj=1 にする
+if os.path.exists(f'{P}/gj_codes.csv'):
+    G={r['code'] for r in csv.DictReader(open(f'{P}/gj_codes.csv',encoding='utf-8'))}
+    for r in C:
+        if r['code'] in G: r['gj']='1'
+    C+= [{'code':c,'gj':'1'} for c in sorted(G-{r['code'] for r in C})]
 SF=f'{P}/state.json'; S=json.load(open(SF)) if os.path.exists(SF) else {}
 S.setdefault('last_run',''); S.setdefault('seen',{}); S.setdefault('sfx',{})
 JST=dt.timezone(dt.timedelta(hours=9)); now=dt.datetime.now(JST); day=now.strftime('%Y%m%d'); nows=now.strftime('%Y-%m-%d %H:%M:%S')
