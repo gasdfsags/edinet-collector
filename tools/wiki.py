@@ -20,18 +20,45 @@ if MODE=='probe':
         time.sleep(1)
     raise SystemExit
 if MODE=='map':
-    q='''SELECT ?t ?a WHERE { ?i p:P414 ?s. ?s ps:P414 wd:Q217475; pq:P249 ?t. ?a schema:about ?i; schema:isPartOf <https://ja.wikipedia.org/>. }'''
-    b=get('https://query.wikidata.org/sparql?format=json&query='+urllib.parse.quote(q),'application/sparql-results+json')
-    rows=json.loads(b)['results']['bindings']; m=collections.defaultdict(set)
-    for r in rows:
-        t=r['t']['value'].strip().upper()
-        if re.fullmatch(r'\d{3}[0-9A-Z]',t): m[t].add(urllib.parse.unquote(r['a']['value'].rsplit('/',1)[1]))
-    with open(f'{OUT}/map.csv','w',newline='',encoding='utf-8') as f:
-        w=csv.writer(f); w.writerow(['code','title','n'])
-        for c,s in sorted(m.items()): w.writerow([c,sorted(s)[0],len(s)])
-    print('証券コードの数',len(m),'記事が2つ以上',sum(1 for s in m.values() if len(s)>1)); raise SystemExit
+    # 12/4: query.wikidata.org は robots で /sparql が不可、ja.wikipedia.org は /w/・/api/・/wiki/Special: が不可。
+    # 記事の頁（/wiki/<名>、robots で可）を会社の名で開き、頁の中に「東証…<コード>」がある時だけ結び付ける。転送は頁の canonical で追う。
+    import unicodedata,html as H
+    rp=robots('ja.wikipedia.org')
+    N=list(csv.DictReader(open(f'{OUT}/names.csv',encoding='utf-8')))
+    done=set()
+    if os.path.exists(f'{OUT}/map.csv'): done={r['code'] for r in csv.DictReader(open(f'{OUT}/map.csv',encoding='utf-8'))}
+    new=not os.path.exists(f'{OUT}/map.csv'); f=open(f'{OUT}/map.csv','a',newline='',encoding='utf-8'); w=csv.writer(f)
+    if new: w.writerow(['code','title','how'])
+    DL=time.time()+float(os.environ.get('MINUTES','150'))*60; n=0; hit=0; amb=0; bad=0
+    for r in N:
+        c=r['code']
+        if c in done: continue
+        if time.time()>DL: break
+        nm=unicodedata.normalize('NFKC',r['名前'])
+        base=re.sub(r'\((株|有|同|合)\)|株式会社|有限会社|合同会社','',nm).strip()
+        got=None; how=''
+        for cand in (base,base+'_(企業)',base+'_(会社)'):
+            u='https://ja.wikipedia.org/wiki/'+urllib.parse.quote(cand.replace(' ','_'))
+            if not rp or not rp.can_fetch(UA,u): continue
+            try: h=get(u,'text/html').decode('utf-8','replace')
+            except urllib.error.HTTPError as e:
+                time.sleep(1)
+                if e.code==404: continue
+                bad+=1; continue
+            except Exception: bad+=1; time.sleep(5); continue
+            time.sleep(1)
+            if 'mw-disambig' in h or '曖昧さ回避' in h[:20000] and 'disambig' in h: amb+=1; continue
+            body=re.sub(r'<[^>]+>',' ',h); body=re.sub(r'\s+',' ',H.unescape(body))
+            if re.search(r'(東証|名証|札証|福証|東京証券取引所|JASDAQ|マザーズ|グロース|スタンダード|プライム)[^0-9]{0,40}'+re.escape(c)+r'(?![0-9])',body):
+                m=re.search(r'<link rel="canonical" href="https://ja.wikipedia.org/wiki/([^"]+)"',h)
+                got=urllib.parse.unquote(m.group(1)) if m else cand; how=cand; break
+        n+=1
+        w.writerow([c,got or '',how]); f.flush()
+        if got: hit+=1
+        if bad>30: break
+    f.close(); print('見た会社',n,'記事が結び付いた',hit,'あいまいさ回避',amb,'失敗',bad); raise SystemExit
 if MODE=='views':
-    M=list(csv.DictReader(open(f'{OUT}/map.csv',encoding='utf-8')))
+    M=[r for r in csv.DictReader(open(f'{OUT}/map.csv',encoding='utf-8')) if r['title']]
     done=set()
     if os.path.exists(f'{OUT}/daily.csv.gz'): done={l.split(',',1)[0] for l in gzip.open(f'{OUT}/daily.csv.gz','rt',encoding='utf-8')}
     DL=time.time()+float(os.environ.get('MINUTES','150'))*60; n=0; bad=0; nf=0
