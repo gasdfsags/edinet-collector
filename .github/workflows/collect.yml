@@ -24,7 +24,7 @@ jobs:
             [ -z "$OUT" ] && continue
             while [ $(date +%s) -lt $DEADLINE ]; do
               set +e
-              if [ "$DOCTYPE" = lvh ]; then LVH_OUT=$OUT LVH_TARGETS=$TG python3 lvh.py; elif [ "$DOCTYPE" = list ]; then OUT=$OUT START=$START END=$END TYPES=$TG python3 listonly.py; elif [ "$DOCTYPE" = rinji ]; then OUT=$OUT START=$START END=$END python3 rinji.py; else OUT=$OUT DOCTYPE=$DOCTYPE START=$START END=$END TARGETS=${TG:-all} EXCL=${EX:-none} python3 q.py; fi
+              if [ "$DOCTYPE" = lvh ]; then LVH_OUT=$OUT LVH_TARGETS=$TG python3 lvh.py; elif [ "$DOCTYPE" = list ]; then OUT=$OUT START=$START END=$END TYPES=$TG python3 listonly.py; elif [ "$DOCTYPE" = raw ]; then OUT=$OUT TARGETS=$TG python3 raw.py; elif [ "$DOCTYPE" = rinji ]; then OUT=$OUT START=$START END=$END python3 rinji.py; else OUT=$OUT DOCTYPE=$DOCTYPE START=$START END=$END TARGETS=${TG:-all} EXCL=${EX:-none} python3 q.py; fi
               rc=$?; set -e
               push
               [ $rc = 3 ] && continue
