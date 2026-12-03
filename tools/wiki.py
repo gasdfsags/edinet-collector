@@ -73,6 +73,10 @@ if MODE=='views':
         try: items=json.loads(get(u))['items']
         except urllib.error.HTTPError as e:
             if e.code==404: items=[]; nf+=1
+            elif e.code==429:   # 速すぎる: 言われた時間（無ければ90秒）休んで、同じ記事は次の回でやり直す
+                ERR[429]=ERR.get(429,0)+1; time.sleep(max(90,int(e.headers.get('Retry-After') or 0)))
+                if ERR[429]>60: break
+                continue
             else:
                 bad+=1; ERR[e.code]=ERR.get(e.code,0)+1; time.sleep(5)
                 if bad>20: break
@@ -81,7 +85,7 @@ if MODE=='views':
             bad+=1; ERR[type(e).__name__]=ERR.get(type(e).__name__,0)+1; time.sleep(5)
             if bad>20: break
             continue
-        time.sleep(1); n+=1
+        time.sleep(float(os.environ.get('GAP','3'))); n+=1
         d={x['timestamp'][:8]:x['views'] for x in items}
         day=dt.date(2015,7,1); last=dt.datetime.strptime(end,'%Y%m%d').date(); v=[]
         while day<=last: v.append(str(d.get(day.strftime('%Y%m%d'),0))); day+=dt.timedelta(days=1)
