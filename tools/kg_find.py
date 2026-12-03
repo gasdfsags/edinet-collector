@@ -4,9 +4,10 @@ import os,re,csv,json,html,time,unicodedata,datetime as dt,urllib.request,urllib
 P='priv/kg'; PUB='kg'; os.makedirs(f'{P}/titles',exist_ok=True); os.makedirs(f'{P}/marks',exist_ok=True); os.makedirs(PUB,exist_ok=True)
 KG=re.compile(open(f'{P}/kg_re.txt',encoding='utf-8').read().strip())
 C=list(csv.DictReader(open(f'{P}/codes.csv',encoding='utf-8')))
-SF=f'{P}/state.json'; S=json.load(open(SF)) if os.path.exists(SF) else {'last_run':'','newest':{}}
+SF=f'{P}/state.json'; S=json.load(open(SF)) if os.path.exists(SF) else {}
+S.setdefault('last_run',''); S.setdefault('seen',{}); S.setdefault('sfx',{})   # seen: 会社ごとに前に見た資料の番号（12/3 レビュー: 時刻でなく番号で新しい行を見分ける）
 JST=dt.timezone(dt.timedelta(hours=9)); now=dt.datetime.now(JST); day=now.strftime('%Y%m%d'); nows=now.strftime('%Y-%m-%d %H:%M:%S')
-since=S['last_run'] or (now-dt.timedelta(days=1)).strftime('%Y-%m-%d 00:00:00')   # 前の回の後から今まで（最初の回だけ昨日から）
+since0=(now-dt.timedelta(days=1)).strftime('%Y-%m-%d 00:00:00')   # 初めて読む会社だけ、昨日からの行に印
 JP=re.compile(r'[぀-ヿ一-鿿]'); N=lambda s: re.sub(r'\s+','',unicodedata.normalize('NFKC',s))
 DL=time.time()+float(os.environ.get('MINUTES','95'))*60
 def get(u):
@@ -28,15 +29,23 @@ def rows(body):
         pub=dt.datetime.fromisoformat(tm.group(1).replace('Z','+00:00')).astimezone(JST).strftime('%Y-%m-%d %H:%M:%S')
         out.append([pub,ti,os.path.basename(pdf.group(1))[:-4] if pdf else '',int('>TDnet<' in a)])
     return out
-T=[]; M=set(); bad=0; n=0; miss=0; over=0
+key=lambda x: x[2] or (x[0]+x[1])   # 資料の番号（PDF の名）。無い行は日時＋題
+T=[]; M=set(); bad=0; n=0; miss=0; over=0; nf=[]
 for r in C:
     if time.time()>DL: break
-    c=r['code']; old=S['newest'].get(c,''); got=[]
+    c=r['code']; seen=set(S['seen'].get(c,[])); got=[]
+    sx=S['sfx'].get(c,'T')
+    b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(1)
+    if b=='':   # .T に無い会社（名証・札証・福証だけ）: .N .S .F の順に試す
+        for sx in ('T','N','S','F'):
+            b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(1)
+            if b: S['sfx'][c]=sx; break
+        if b=='': nf.append(c); n+=1; bad=0; continue
     for pg in range(1,6):
-        b=get(f'https://finance.yahoo.co.jp/quote/{c}.T/disclosure'+('' if pg==1 else f'?page={pg}')); time.sleep(1)
+        if pg>1: b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure?page={pg}'); time.sleep(1)
         if b is None: break
         rs=rows(b); got+=rs
-        if not old or not rs or min(x[0] for x in rs)<=old: break   # あふれ: 1頁が全部前の一番新しい行より新しい時だけ次の頁へ
+        if not seen or not rs or any(key(x) in seen for x in rs): break   # あふれ: 1頁が全部初めて見る番号の時だけ次の頁へ
         over+=1
     if b is None and not got:
         bad+=1; miss+=1
@@ -45,10 +54,12 @@ for r in C:
     bad=0; n+=1
     for pub,ti,doc,td in got:
         T.append([pub,c,ti,doc,td])
-        if pub<=since or '訂正' in ti: continue
+        if '訂正' in ti: continue
+        if seen and key([pub,ti,doc]) in seen: continue
+        if not seen and pub<=since0: continue   # 遅れて載った行も元の開示の日時のまま pub に書く
         if KG.search(ti): M.add((pub,c,'kg'))
         if r.get('gj')=='1' and '月次' in ti: M.add((pub,c,'gj'))
-    if got: S['newest'][c]=max(old,max(x[0] for x in got))
+    if got: S['seen'][c]=sorted(seen|{key(x) for x in got})[-300:]
 M=sorted(M)
 with open(f'{P}/titles/{day}.csv','w',newline='',encoding='utf-8') as f: w=csv.writer(f); w.writerow(['pub','code','title','doc','tdnet']); w.writerows(T)
 with open(f'{P}/marks/{day}.csv','w',newline='',encoding='utf-8') as f: w=csv.writer(f); w.writerow(['pub','code','mark']); w.writerows(M)
@@ -61,4 +72,5 @@ full=n>=len(C)*0.9
 if full: S['last_run']=nows   # 9割を読めた回だけ「前の回」として覚える
 json.dump(S,open(SF,'w'),ensure_ascii=False)
 print('読んだ社',n,'/',len(C),'読めず',miss,'あふれ',over,'題',len(T),'印',len(M))
+print('どの市場でも頁が無い会社',len(nf),' '.join(nf))
 if not full: raise SystemExit(3)
