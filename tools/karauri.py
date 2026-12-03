@@ -1,0 +1,49 @@
+# karauri.net の銘柄の頁（機関の空売り残高）を1本ずつ読む。4.5秒あける。止まる合図で止まる。中身は非公開側だけ。
+import os,re,sys,time,csv,json,html,urllib.request,urllib.error,urllib.robotparser
+UA='karauri-reader/1.0 (low-rate research tool)'
+P='priv/karauri'; os.makedirs(P,exist_ok=True)
+GAP=4.5; END=time.time()+float(os.environ.get('MINUTES','150'))*60
+codes=[r['code'] for r in csv.DictReader(open('priv/wiki/names.csv',encoding='utf-8'))]
+st_p=f'{P}/state.json'; st=json.load(open(st_p)) if os.path.exists(st_p) else {'done':{}}
+rp=urllib.robotparser.RobotFileParser('https://karauri.net/robots.txt'); rp.read()
+STOP=('captcha','アクセスが集中','アクセス制限','お控え','やめて','禁止しています','too many requests')
+def get(u):
+    req=urllib.request.Request(u,headers={'User-Agent':UA})
+    with urllib.request.urlopen(req,timeout=30) as r: return r.read().decode('utf-8','replace')
+def rows(h):
+    out=[]
+    for tr in re.findall(r'<tr[^>]*>(.*?)</tr>',h,flags=re.S):
+        td=[' '.join(html.unescape(re.sub(r'<[^>]+>',' ',x)).split()) for x in re.findall(r'<td[^>]*>(.*?)</td>',tr,flags=re.S)]
+        if td and re.match(r'20\d\d/\d\d/\d\d$',td[0]): out.append(td[:7]+['']*(7-len(td[:7])))
+    return out
+n=err=0; stop=''
+for c in codes:
+    if c in st['done']: continue
+    if time.time()>END: break
+    u=f'https://karauri.net/{c}/'
+    if not rp.can_fetch(UA,u): st['done'][c]='robots'; continue
+    try: h=get(u)
+    except urllib.error.HTTPError as e:
+        if e.code==404: st['done'][c]='404'; time.sleep(GAP); continue
+        if e.code in (403,429,503): stop=f'HTTP {e.code}'; break
+        err+=1; time.sleep(30)
+        if err>20: stop='誤り20超'; break
+        continue
+    except Exception: 
+        err+=1; time.sleep(30)
+        if err>20: stop='誤り20超'; break
+        continue
+    low=h.lower()
+    if any(w in low for w in STOP) and '空売り' not in h[:3000]: stop='止まる合図の文'; break
+    rs=rows(h)
+    os.makedirs(f'{P}/rows',exist_ok=True)
+    with open(f'{P}/rows/{c}.csv','w',newline='',encoding='utf-8') as f:
+        w=csv.writer(f); w.writerow(['計算日','空売り者','残高割合','増減率','残高数量','増減量','備考']); w.writerows(rs)
+    st['done'][c]=len(rs); n+=1
+    if n<=2: open(f'{P}/sample_{c}.html','w',encoding='utf-8').write(h)
+    time.sleep(GAP)
+json.dump(st,open(st_p,'w'),ensure_ascii=False)
+left=sum(1 for c in codes if c not in st['done'])
+print('読んだ',n,'誤り',err,'済み',len(st['done']),'残り',left,'止まった理由',stop or 'なし')
+if stop: sys.exit(2)
+sys.exit(0)
