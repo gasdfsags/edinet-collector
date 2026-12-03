@@ -5,6 +5,21 @@ OUT=os.environ.get('OUTDIR','priv/iip'); os.makedirs(OUT,exist_ok=True)
 UA='Mozilla/5.0 (compatible; data-collector; slow)'
 def get(u):
     with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=120) as r: return r.read()
+if os.environ.get('PROBE','').startswith('GET '):
+    # 12/3: 経産省の robots.txt が 403 なので、同じ表を e-Stat（robots で可）から取る。入力 'GET 基準|名|URL ...'
+    rr=urllib.robotparser.RobotFileParser(); rr.parse(get('https://www.e-stat.go.jp/robots.txt').decode('utf-8','replace').splitlines())
+    L=[]
+    for it in os.environ['PROBE'].split()[1:]:
+        k,nm,u=it.split('|',2)
+        if not rr.can_fetch(UA,u): print(k,nm,'robots で不可'); continue
+        os.makedirs(f'{OUT}/{k}',exist_ok=True)
+        try: b=get(u); fn=f'{nm}.xlsx' if b[:2]==b'PK' else f'{nm}.bin'; open(f'{OUT}/{k}/{fn}','wb').write(b); L.append([k,dt.datetime.utcnow().isoformat(timespec='seconds')+'Z',u,f'{k}/{fn}',len(b)]); print(k,nm,'取った',len(b))
+        except Exception as e: L.append([k,'',u,nm,'失敗 '+str(getattr(e,'code',''))]); print(k,nm,'失敗')
+        time.sleep(3)
+    new=not os.path.exists(f'{OUT}/list.csv')
+    with open(f'{OUT}/list.csv','a',newline='',encoding='utf-8') as f:
+        w=csv.writer(f); new and w.writerow(['基準','取った日時UTC','元のURL','ファイル','大きさ']); w.writerows(L)
+    raise SystemExit
 if os.environ.get('PROBE'):
     # 12/3: www.meti.go.jp が robots.txt から 403。他の入口（e-Stat）を見るだけ。中身は非公開の側
     US=os.environ['PROBE'].split() if os.environ['PROBE']!='1' else ['https://www.meti.go.jp/robots.txt']
