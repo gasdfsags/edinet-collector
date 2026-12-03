@@ -5,6 +5,12 @@ OUT=os.environ.get('OUTDIR','priv/iip'); os.makedirs(OUT,exist_ok=True)
 UA='Mozilla/5.0 (compatible; data-collector; slow)'
 def get(u):
     with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=120) as r: return r.read()
+if os.environ.get('PROBE'):
+    # 12/3: www.meti.go.jp が robots.txt から 403。他の入口（e-Stat）を見るだけ。中身は非公開の側
+    for u in ['https://www.meti.go.jp/robots.txt','https://www.e-stat.go.jp/robots.txt','https://www.e-stat.go.jp/stat-search/files?page=1&toukei=00550300&tstat=000001084413']:
+        try: b=get(u); open(f"{OUT}/probe_{re.sub(r'[^a-z0-9]','_',u[8:40])}.txt",'wb').write(b); print('読めた',len(b))
+        except Exception as e: print('読めない',getattr(e,'code',''))
+    raise SystemExit
 rp=urllib.robotparser.RobotFileParser(); rb=get('https://www.meti.go.jp/robots.txt').decode('utf-8','replace'); rp.parse(rb.splitlines())
 open(f'{OUT}/robots.txt','w').write(rb)
 try:

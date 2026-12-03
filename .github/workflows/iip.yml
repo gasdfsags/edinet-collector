@@ -1,5 +1,8 @@
 name: iip
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      probe: {default: ''}
 permissions: { contents: read }
 jobs:
   take:
@@ -11,7 +14,7 @@ jobs:
       - run: |
           [ -z "$TOKEN" ] && { echo 'トークンなし'; exit 0; }
           git clone -q --depth 1 --single-branch -b edinet-public "https://x-access-token:${TOKEN}@github.com/gasdfsags/investment-os.git" priv
-          OUTDIR=priv/iip python3 tools/iip.py
+          PROBE='${{ inputs.probe }}' OUTDIR=priv/iip python3 tools/iip.py
           cd priv; git config user.name collector; git config user.email collector@users.noreply.github.com
           git add -A iip; git commit -qm "iip $(date -u +%FT%H%M)" >/dev/null || exit 0
           for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase >/dev/null 2>&1; sleep $((k*7)); done
