@@ -6,6 +6,14 @@ if not K: print('キーなし'); sys.exit(0)
 ids=[x.strip() for x in open(os.path.join(PRIV,os.environ['TARGETS'])) if x.strip() and not x.startswith('#')]
 n=bad=0
 for d in ids:
+    if d.startswith('URL '):   # キーの要らない公開の一覧（例 ファンドコードリスト）
+        u=d[4:].strip(); fn=f'{OUT}/'+u.rsplit('/',1)[-1]
+        if not os.path.exists(fn):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'numbers-collector (slow)'}),timeout=180) as r: open(fn,'wb').write(r.read()); n+=1
+            except Exception: bad+=1
+            time.sleep(5)
+        continue
     for ty,ext in ((5,'csv.zip'),(1,'xbrl.zip')):
         fn=f'{OUT}/{d}_{ext}'
         if os.path.exists(fn): continue
