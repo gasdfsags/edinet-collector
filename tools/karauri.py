@@ -45,7 +45,7 @@ for c in codes:
     if any(w in low for w in STOP) and '空売り' not in h[:3000]: stop='止まる合図の文'; break
     rs=rows(h); seen={tuple(r) for r in rs}; back=0
     while len(rows(h))>=100 and time.time()<END:
-        if st.get('extra',0)>=10000: stop='足して読む頁が1万に届いた'; break
+        if st.get('extra',0)>=12000: stop='足して読む頁が1万2千に届いた'; break  # 1万を越えたら知らせるだけ（方針のレビュー 12/4 7:35）
         old=min(r[0] for r in rs).replace('/','-')
         time.sleep(GAP)
         try: h=get(f'https://karauri.net/{c}/?date={old}')
@@ -77,6 +77,6 @@ for c in codes:
     time.sleep(GAP)
 json.dump(st,open(st_p,'w'),ensure_ascii=False)
 left=sum(1 for c in codes if c not in st['done'])
-print('足して読んだ頁',st.get('extra',0),'読んだ',n,'誤り',err,'済み',len(st['done']),'残り',left,'止まった理由',stop or 'なし')
+print('1万を越えた' if st.get('extra',0)>=10000 else '', '足して読んだ頁',st.get('extra',0),'読んだ',n,'誤り',err,'済み',len(st['done']),'残り',left,'止まった理由',stop or 'なし')
 if stop: sys.exit(2)
 sys.exit(0)
