@@ -37,6 +37,7 @@ for d in ids:
                         if PROBE and len(x)>=9 and ('60' in x[1] or '取得又は処分' in x[1] or '市場' in x[1] or '60' in x[0]): prow.append([d,x[0].split(':')[-1][:120],x[1][:60],x[2][:80],len(x[8]),x[8][:600].replace('\n',' ')])
                         if len(x)>=9 and 'DuringLast60DaysTextBlock' in x[0] and len(x[8])>5:
                             for m in R60.finditer(unicodedata.normalize('NFKC',x[8])): rows.append([d,'Last60','60日間の取得又は処分',x[2][:60],f"{m.group(1)}|{m.group(2).replace(',','')}|{m.group(3)}|{m.group(4)}"])
+                        if len(x)>=9 and 'PurposeOfHolding' in x[0] and len(x[8])>1: rows.append([d,'PurposeOfHolding','保有目的',x[2][:60],' '.join(x[8].split())[:800]]); continue   # 12/3 H9（調査方針のレビュー 29）: 保有目的の文。非公開の側だけ
                         if len(x)>=9 and 'TextBlock' not in x[0] and any(k in x[1] for k in KW): rows.append([d,x[0].split(':')[-1][:90],x[1][:50],x[2][:60],keepv(x[1],x[8])])
         else: bad+=1
         del b
