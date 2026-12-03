@@ -41,7 +41,31 @@ for c in codes:
         continue
     low=h.lower()
     if any(w in low for w in STOP) and '空売り' not in h[:3000]: stop='止まる合図の文'; break
-    rs=rows(h)
+    rs=rows(h); seen={tuple(r) for r in rs}; back=0
+    while len(rows(h))>=100 and time.time()<END:
+        if st.get('extra',0)>=10000: stop='足して読む頁が1万に届いた'; break
+        old=min(r[0] for r in rs).replace('/','-')
+        time.sleep(GAP)
+        try: h=get(f'https://karauri.net/{c}/?date={old}')
+        except urllib.error.HTTPError as e:
+            if e.code in (403,429,503): stop=f'HTTP {e.code}'
+            break
+        except Exception: err+=1; break
+        st['extra']=st.get('extra',0)+1; back+=1
+        new=[r for r in rows(h) if tuple(r) not in seen]
+        if not new:
+            import datetime as D
+            d=D.date.fromisoformat(old)-D.timedelta(days=1)
+            if back>200: break
+            # 同じ日に100行を越す時は1日前から
+            try: time.sleep(GAP); h=get(f'https://karauri.net/{c}/?date={d}'); st['extra']+=1; back+=1
+            except Exception: break
+            new=[r for r in rows(h) if tuple(r) not in seen]
+            if not new: break
+        rs+=new; seen.update(tuple(r) for r in new)
+    if stop: break
+    if len(rows(h))>=100 and time.time()>=END: break  # 途中までの会社は済みにしない
+    st.setdefault('back',{})[c]=back
     os.makedirs(f'{P}/rows',exist_ok=True)
     with open(f'{P}/rows/{c}.csv','w',newline='',encoding='utf-8') as f:
         w=csv.writer(f); w.writerow(['計算日','空売り者','残高割合','増減率','残高数量','増減量','備考']); w.writerows(rs)
@@ -51,6 +75,6 @@ for c in codes:
     time.sleep(GAP)
 json.dump(st,open(st_p,'w'),ensure_ascii=False)
 left=sum(1 for c in codes if c not in st['done'])
-print('読んだ',n,'誤り',err,'済み',len(st['done']),'残り',left,'止まった理由',stop or 'なし')
+print('足して読んだ頁',st.get('extra',0),'読んだ',n,'誤り',err,'済み',len(st['done']),'残り',left,'止まった理由',stop or 'なし')
 if stop: sys.exit(2)
 sys.exit(0)
