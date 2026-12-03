@@ -8,11 +8,14 @@ UA='Mozilla/5.0 (compatible; personal-research-bot)'
 OD=os.environ.get('OUTDIR','priv/getsuji_daily'); os.makedirs(OD+'/texts',exist_ok=True)
 JST=dt.timezone(dt.timedelta(hours=9)); now=lambda: dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M')
 NG=('release.tdnet.info','jpx.co.jp','xj-storage')
+# Yahoo の資料置き場は robots.txt が 403（無い）。PLYさんの許し 12/3 16:47「取ってよい」で、月次の PDF を毎日取る（3秒おき）
+YOK='finance-frontend-pc-dist.west.edge.storage-yahoo.jp'
 MK=re.compile(r'月次|既存店|売上速報|営業速報|monthly|getsuji|sales|uriage|前年|月度|\d{4}[._-]?\d{1,2}',re.I)
 def norm(s): return unicodedata.normalize('NFKC',s)
 _rp={}
 def allowed(u):
     if any(x in u for x in NG): return False
+    if YOK in u: return True
     p=urllib.parse.urlparse(u); b=f'{p.scheme}://{p.netloc}'
     if b not in _rp:
         rp=urllib.robotparser.RobotFileParser()
@@ -34,7 +37,7 @@ if os.path.exists(OD+'/docs.csv'):
     for r in csv.DictReader(open(OD+'/docs.csv',encoding='utf-8')): seen[(r['code'],r['URL'])]=r['ハッシュ']
 new=not os.path.exists(OD+'/docs.csv')
 D=csv.writer(open(OD+'/docs.csv','a',newline='',encoding='utf-8'))
-if new: D.writerow(['code','頁を見た日時','見つけた日時','URL','種類','字の数','ハッシュ','状態'])
+if new: D.writerow(['code','頁を見た日時','見つけた日時','URL','種類','字の数','ハッシュ','状態','開示の日時','題'])
 N=csv.writer(open(OD+'/nums.csv','a',newline='',encoding='utf-8'))
 nn=nd=0
 for r in csv.DictReader(open(os.environ.get('PAGES','priv/getsuji_pages.csv'),encoding='utf-8')):
@@ -46,6 +49,21 @@ for r in csv.DictReader(open(os.environ.get('PAGES','priv/getsuji_pages.csv'),en
     try: b,ct=get(page)
     except Exception as e: D.writerow([code,t0,'',page,'','','',f'頁が読めない {getattr(e,"code","")}']); continue
     h=b.decode('utf-8','ignore'); dom=urllib.parse.urlparse(page).netloc.split('.')[-2:]
+    if 'finance.yahoo.co.jp/quote/' in page:   # Yahoo の適時開示の一覧（設計のスレッド 12/3）: 題に月次・月度・速報がある記事の PDF
+        first=not any(k[0]==code for k in seen); got=0
+        for art in h.split('<article')[1:]:
+            ti=norm(re.sub(r'<[^>]+>|\s+',' ',(re.search(r'<h3[^>]*>(.*?)</h3>',art,re.S) or [None,''])[1])).strip()
+            tm=(re.search(r'dateTime="([^"]+)"',art) or [None,''])[1]
+            pu=(re.search(r'href="(https://finance-frontend-pc-dist[^"]+\.pdf)"',art) or [None,''])[1]
+            if not pu or not re.search(r'月次|月度|速報',ti) or '訂正' in ti or (code,pu) in seen: continue
+            if first and got>=3: break
+            try:
+                b2,c2=get(pu); tx=text_of(b2,c2,pu); hh=hashlib.sha1(b2).hexdigest()[:16]; t1=now()
+                with gzip.open(f'{OD}/texts/{code}_{t1[:10]}_{hh}.txt.gz','wt',encoding='utf-8') as f: f.write(tx)
+                D.writerow([code,t0,t1,pu,'pdf',len(tx),hh,'ok',tm,ti]); seen[(code,pu)]=hh; nd+=1; got+=1
+                for lab,mon,nums,yr in numbers_only(tx): N.writerow([code,t1,pu,lab,mon,nums]); nn+=1
+            except Exception as e: D.writerow([code,t0,'',pu,'pdf','','',f'読めない {getattr(e,"code","")}',tm,ti])
+        continue
     lk=[]
     for m in re.finditer(r'<a\s[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>',h,re.S|re.I):
         u=urllib.parse.urljoin(page,m.group(1)); t=norm(re.sub(r'<[^>]+>|\s+',' ',m.group(2)))
@@ -74,6 +92,6 @@ for r in csv.DictReader(open(os.environ.get('PAGES','priv/getsuji_pages.csv'),en
     for u,tx,hh,kind in targets:
         t1=now(); fn=f'{OD}/texts/{code}_{t1[:10]}_{hh}.txt.gz'
         with gzip.open(fn,'wt',encoding='utf-8') as f: f.write(tx)
-        D.writerow([code,t0,t1,u,kind,len(tx),hh,'ok']); seen[(code,u)]=hh; nd+=1
+        D.writerow([code,t0,t1,u,kind,len(tx),hh,'ok','','']); seen[(code,u)]=hh; nd+=1
         for lab,mon,nums,yr in numbers_only(tx): N.writerow([code,t1,u,lab,mon,nums]); nn+=1
 print('新しい資料',nd,'数の行',nn)
