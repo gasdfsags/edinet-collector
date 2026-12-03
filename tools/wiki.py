@@ -85,7 +85,7 @@ if MODE=='views':
             bad+=1; ERR[type(e).__name__]=ERR.get(type(e).__name__,0)+1; time.sleep(5)
             if bad>20: break
             continue
-        time.sleep(float(os.environ.get('GAP','3'))); n+=1
+        time.sleep(float(os.environ.get('GAP','5'))); n+=1
         d={x['timestamp'][:8]:x['views'] for x in items}
         day=dt.date(2015,7,1); last=dt.datetime.strptime(end,'%Y%m%d').date(); v=[]
         while day<=last: v.append(str(d.get(day.strftime('%Y%m%d'),0))); day+=dt.timedelta(days=1)
