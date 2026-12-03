@@ -27,7 +27,7 @@ def get(u):
         except urllib.error.HTTPError as e:
             if e.code==404: return ''
             ERR[e.code]=ERR.get(e.code,0)+1
-            if e.code==500 and not FIRST: FIRST.append((NREAD[0]+1,round((time.time()-T0)/60,1)))
+            if e.code==500 and not FIRST: FIRST.append((NREAD[0],round((time.time()-T0)/60,1)))
         except Exception as e: ERR[type(e).__name__]=ERR.get(type(e).__name__,0)+1
         time.sleep(20*(t+1))
     return None
