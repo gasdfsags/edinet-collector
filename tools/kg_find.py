@@ -5,11 +5,13 @@ P='priv/kg'; PUB='kg'; os.makedirs(f'{P}/titles',exist_ok=True); os.makedirs(f'{
 KG=re.compile(open(f'{P}/kg_re.txt',encoding='utf-8').read().strip())
 C=list(csv.DictReader(open(f'{P}/codes.csv',encoding='utf-8')))
 SF=f'{P}/state.json'; S=json.load(open(SF)) if os.path.exists(SF) else {}
-S.setdefault('last_run',''); S.setdefault('seen',{}); S.setdefault('sfx',{})   # seen: 会社ごとに前に見た資料の番号（12/3 レビュー: 時刻でなく番号で新しい行を見分ける）
+S.setdefault('last_run',''); S.setdefault('seen',{}); S.setdefault('sfx',{})
 JST=dt.timezone(dt.timedelta(hours=9)); now=dt.datetime.now(JST); day=now.strftime('%Y%m%d'); nows=now.strftime('%Y-%m-%d %H:%M:%S')
+if S.get('day')!=day: S['day']=day; S['done']=[]   # 朝の回で読み切れなければ、昼の回が同じ日の続きから読む
+DONE=set(S['done'])
 since0=(now-dt.timedelta(days=1)).strftime('%Y-%m-%d 00:00:00')   # 初めて読む会社だけ、昨日からの行に印
 JP=re.compile(r'[぀-ヿ一-鿿]'); N=lambda s: re.sub(r'\s+','',unicodedata.normalize('NFKC',s))
-GAP=float(os.environ.get('GAP','2'))
+GAP=float(os.environ.get('GAP','3'))
 DL=time.time()+float(os.environ.get('MINUTES','95'))*60
 ERR={}
 def get(u):
@@ -36,14 +38,16 @@ key=lambda x: x[2] or (x[0]+x[1])   # 資料の番号（PDF の名）。無い�
 T=[]; M=set(); bad=0; n=0; miss=0; over=0; nf=[]
 for r in C:
     if time.time()>DL: break
-    c=r['code']; seen=set(S['seen'].get(c,[])); got=[]
+    c=r['code']
+    if c in DONE: continue
+    seen=set(S['seen'].get(c,[])); got=[]
     sx=S['sfx'].get(c,'T')
     b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(GAP)
     if b=='':   # .T に無い会社（名証・札証・福証だけ）: .N .S .F の順に試す
         for sx in ('T','N','S','F'):
             b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(GAP)
             if b: S['sfx'][c]=sx; break
-        if b=='': nf.append(c); n+=1; bad=0; continue
+        if b=='': nf.append(c); n+=1; bad=0; DONE.add(c); continue
     for pg in range(1,6):
         if pg>1: b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure?page={pg}'); time.sleep(GAP)
         if b is None: break
@@ -55,7 +59,7 @@ for r in C:
         if bad>=3:   # 3社続けて読めない: 5分休んで続ける。3回目でやめる
             pause=locals().get('pause',0)+1
             if pause>=3: break
-            time.sleep(300); bad=0
+            time.sleep(900); bad=0
         continue
     bad=0; n+=1
     for pub,ti,doc,td in got:
@@ -66,18 +70,24 @@ for r in C:
         if KG.search(ti): M.add((pub,c,'kg'))
         if r.get('gj')=='1' and '月次' in ti: M.add((pub,c,'gj'))
     if got: S['seen'][c]=sorted(seen|{key(x) for x in got})[-300:]
-M=sorted(M)
-with open(f'{P}/titles/{day}.csv','w',newline='',encoding='utf-8') as f: w=csv.writer(f); w.writerow(['pub','code','title','doc','tdnet']); w.writerows(T)
-with open(f'{P}/marks/{day}.csv','w',newline='',encoding='utf-8') as f: w=csv.writer(f); w.writerow(['pub','code','mark']); w.writerows(M)
+    DONE.add(c)
+def merge(fn,head,new):
+    old=[]
+    if os.path.exists(fn): old=[tuple(x) for x in list(csv.reader(open(fn,encoding='utf-8')))[1:]]
+    allr=sorted(set(old)|{tuple(map(str,x)) for x in new})
+    with open(fn,'w',newline='',encoding='utf-8') as f: w=csv.writer(f); w.writerow(head); w.writerows(allr)
+    return allr
+T=merge(f'{P}/titles/{day}.csv',['pub','code','title','doc','tdnet'],T)
+M=merge(f'{P}/marks/{day}.csv',['pub','code','mark'],M)
 rows_=list(csv.reader(open(f'{P}/marks/{day}.csv',encoding='utf-8')))
 ok=rows_[0]==['pub','code','mark'] and all(len(x)==3 and x[2] in ('kg','gj') and re.fullmatch(r'\d{3}[0-9A-Z]',x[1]) and re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d',x[0]) for x in rows_[1:])
 if not ok: print('欄が決めと違うので公開へ写さない'); raise SystemExit(1)
 for fn in (f'{PUB}/marks_{day}.csv',f'{PUB}/marks_latest.csv'):
     with open(fn,'w',newline='',encoding='utf-8') as f: csv.writer(f).writerows(rows_)
-full=n>=len(C)*0.9
+S['done']=sorted(DONE); full=len(DONE)>=len(C)*0.9
 if full: S['last_run']=nows   # 9割を読めた回だけ「前の回」として覚える
 json.dump(S,open(SF,'w'),ensure_ascii=False)
-print('読んだ社',n,'/',len(C),'読めず',miss,'あふれ',over,'題',len(T),'印',len(M))
+print('この回で読んだ社',n,'今日の済',len(DONE),'/',len(C),'500の数',ERR.get(500,0),'読めず',miss,'あふれ',over,'題',len(T),'印',len(M))
 print('読めなかった時の型',ERR)
 print('どの市場でも頁が無い会社',len(nf),' '.join(nf))
 if not full: raise SystemExit(3)

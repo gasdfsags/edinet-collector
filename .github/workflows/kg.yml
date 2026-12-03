@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       minutes: {default: '170'}
-  schedule: [{cron: '0 20 * * *'}]
+  schedule: [{cron: '0 20 * * *'}, {cron: '0 3 * * *'}]   # 日本時間 5:00 と 12:00（朝に読み切れなければ昼に続き）
 permissions: { contents: write }
 concurrency: { group: kg }
 jobs:
