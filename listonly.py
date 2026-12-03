@@ -8,6 +8,9 @@ DL=float(os.environ.get('DEADLINE','0') or 0)
 done=set(open(f'{OUT}/days.txt').read().split()) if os.path.exists(f'{OUT}/days.txt') else set()
 new=not os.path.exists(f'{OUT}/list.csv'); f=open(f'{OUT}/list.csv','a',newline='',encoding='utf-8'); w=csv.writer(f)
 if new: w.writerow(['docID','submitDateTime','docTypeCode','secCode','filerName','edinetCode'])
+# 投信の有報・半期（fundCode が有る 120・160）は別の funds.csv に（方針のレビュー 40 H18 の形の確かめ）
+newf=not os.path.exists(f'{OUT}/funds.csv'); ff=open(f'{OUT}/funds.csv','a',newline='',encoding='utf-8'); wf=csv.writer(ff)
+if newf: wf.writerow(['docID','submitDateTime','docTypeCode','ordinanceCode','formCode','fundCode','filerName','edinetCode','docDescription','xbrlFlag','csvFlag'])
 d=S; n=0; bad=0; rows=0
 while d<=E:
     s=d.isoformat()
@@ -18,7 +21,9 @@ while d<=E:
         for x in j.get('results') or []:
             if x.get('docTypeCode') in TY and str(x.get('withdrawalStatus','0'))=='0':
                 w.writerow([x['docID'],x.get('submitDateTime'),x['docTypeCode'],x.get('secCode') or '',x.get('filerName') or '',x.get('edinetCode') or '']); rows+=1
-        f.flush(); open(f'{OUT}/days.txt','a').write(s+'\n'); n+=1
+            if x.get('fundCode') and x.get('docTypeCode') in ('120','160') and str(x.get('withdrawalStatus','0'))=='0':
+                wf.writerow([x['docID'],x.get('submitDateTime'),x['docTypeCode'],x.get('ordinanceCode') or '',x.get('formCode') or '',x.get('fundCode'),x.get('filerName') or '',x.get('edinetCode') or '',(x.get('docDescription') or '')[:80],x.get('xbrlFlag'),x.get('csvFlag')])
+        f.flush(); ff.flush(); open(f'{OUT}/days.txt','a').write(s+'\n'); n+=1
     except Exception as e:
         bad+=1; time.sleep(10)
         if bad>20: break
