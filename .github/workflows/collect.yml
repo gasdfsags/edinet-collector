@@ -4,7 +4,7 @@ name: collect
 on:
   workflow_dispatch:
   schedule: [{cron: '7,37 * * * *'}]
-  push: {branches: [main]}
+  push: {branches: [main], paths-ignore: ['kg/**']}
 permissions: {contents: read, actions: write}
 concurrency: {group: collect, cancel-in-progress: false}
 jobs:
