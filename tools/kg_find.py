@@ -19,7 +19,7 @@ since0=(now-dt.timedelta(days=1)).strftime('%Y-%m-%d 00:00:00')   # 初めて読
 JP=re.compile(r'[぀-ヿ一-鿿]'); N=lambda s: re.sub(r'\s+','',unicodedata.normalize('NFKC',s))
 GAP=float(os.environ.get('GAP','3'))
 DL=time.time()+float(os.environ.get('MINUTES','95'))*60
-ERR={}
+ERR={}; T0=time.time(); FIRST=[]; NREAD=[0]
 def get(u):
     for t in range(3):
         try:
@@ -27,6 +27,7 @@ def get(u):
         except urllib.error.HTTPError as e:
             if e.code==404: return ''
             ERR[e.code]=ERR.get(e.code,0)+1
+            if e.code==500 and not FIRST: FIRST.append((NREAD[0]+1,round((time.time()-T0)/60,1)))
         except Exception as e: ERR[type(e).__name__]=ERR.get(type(e).__name__,0)+1
         time.sleep(20*(t+1))
     return None
@@ -46,6 +47,7 @@ for r in C:
     if time.time()>DL: break
     c=r['code']
     if c in DONE: continue
+    NREAD[0]+=1
     seen=set(S['seen'].get(c,[])); got=[]
     sx=S['sfx'].get(c,'T')
     b=get(f'https://finance.yahoo.co.jp/quote/{c}.{sx}/disclosure'); time.sleep(GAP)
@@ -94,6 +96,7 @@ S['done']=sorted(DONE); full=len(DONE)>=len(C)*0.9
 if full: S['last_run']=nows   # 9割を読めた回だけ「前の回」として覚える
 json.dump(S,open(SF,'w'),ensure_ascii=False)
 print('この回で読んだ社',n,'今日の済',len(DONE),'/',len(C),'500の数',ERR.get(500,0),'読めず',miss,'あふれ',over,'題',len(T),'印',len(M))
-print('読めなかった時の型',ERR)
+print('読めなかった時の型',ERR,'間',GAP,'秒')
+print('最初の500',f'{FIRST[0][0]}社目・始めて{FIRST[0][1]}分' if FIRST else 'なし')
 print('どの市場でも頁が無い会社',len(nf),' '.join(nf))
 if not full: raise SystemExit(3)

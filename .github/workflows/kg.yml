@@ -3,21 +3,22 @@ name: kg
 on:
   workflow_dispatch:
     inputs:
-      minutes: {default: '170'}
-  schedule: [{cron: '0 20 * * *'}, {cron: '0 3 * * *'}]   # 日本時間 5:00 と 12:00（朝に読み切れなければ昼に続き）
+      minutes: {default: '325'}
+      gap: {default: '10'}
+  schedule: [{cron: '0 3 * * *'}]   # 日本時間 12:00 の1本（12/4 設計の決め: 間10秒で Yahoo の絞りが速さか数かを見る。朝の回は止めた）
 permissions: { contents: write }
 concurrency: { group: kg }
 jobs:
   find:
     runs-on: ubuntu-latest
-    timeout-minutes: 185
+    timeout-minutes: 345
     env: {TOKEN: '${{ secrets.PRIVATE_REPO_TOKEN }}'}
     steps:
       - uses: actions/checkout@v4
       - run: |
           [ -z "$TOKEN" ] && { echo 'トークンなし'; exit 1; }
           git clone -q --depth 1 --single-branch -b edinet-public "https://x-access-token:${TOKEN}@github.com/gasdfsags/investment-os.git" priv
-          set +e; MINUTES="${{ inputs.minutes || '170' }}" python3 tools/kg_find.py; rc=$?; set -e
+          set +e; GAP="${{ inputs.gap || '10' }}" MINUTES="${{ inputs.minutes || '325' }}" python3 tools/kg_find.py; rc=$?; set -e
           [ $rc -eq 1 ] && exit 1
           cd priv; git config user.name collector; git config user.email collector@users.noreply.github.com
           git add -A kg/titles kg/marks kg/state.json; git commit -qm "kg $(date -u +%FT%H%M)" >/dev/null || true
