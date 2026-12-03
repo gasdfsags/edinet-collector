@@ -27,7 +27,7 @@ if os.environ.get('PROBE'):
         if 'e-stat' in u and not urllib.robotparser.RobotFileParser and False: pass
         try: b=get(u); open(f"{OUT}/probe_{i}.html",'wb').write(b); print('読めた',i,len(b))
         except Exception as e: print('読めない',i,getattr(e,'code',''))
-        time.sleep(3)
+        time.sleep(5)
     raise SystemExit
 rp=urllib.robotparser.RobotFileParser(); rb=get('https://www.meti.go.jp/robots.txt').decode('utf-8','replace'); rp.parse(rb.splitlines())
 open(f'{OUT}/robots.txt','w').write(rb)
