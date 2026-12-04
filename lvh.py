@@ -23,6 +23,7 @@ def keepv(lab,v):
     if '根拠条文' in lab: return ' '.join(re.findall(r'第\d+条(?:の\d+)?(?:第\d+項)?',v))[:60]   # 条の番号だけ残す
     return v[:40]
 t0=time.time(); n=0; bad=0
+FULL='_full' in OUT or 'h32' in OUT
 PROBE='probe' in OUT   # 12/3 試し: 60日間の取得・処分の欄の要素の名を見る（非公開の側だけ）
 for d in ids:
     if d in done: continue
@@ -34,6 +35,9 @@ for d in ids:
                 for nm in z.namelist():
                     if not nm.endswith('.csv'): continue
                     for x in csv.reader(io.StringIO(z.read(nm).decode('utf-16','replace')),delimiter='\t'):
+                        if FULL:   # 12/4 22:30 足し（大口の買い、H32）: 言葉で切らず、XBRL の CSV の行を全部、文のまま残す。非公開の側だけ
+                            if len(x)>=9 and x[8]: rows.append([d,x[0].split(':')[-1],x[1],x[2],x[8]])
+                            continue
                         if PROBE and len(x)>=9 and ('60' in x[1] or '取得又は処分' in x[1] or '市場' in x[1] or '60' in x[0]): prow.append([d,x[0].split(':')[-1][:120],x[1][:60],x[2][:80],len(x[8]),x[8][:600].replace('\n',' ')])
                         if len(x)>=9 and 'DuringLast60DaysTextBlock' in x[0] and len(x[8])>5:
                             for m in R60.finditer(unicodedata.normalize('NFKC',x[8])): rows.append([d,'Last60','60日間の取得又は処分',x[2][:60],f"{m.group(1)}|{m.group(2).replace(',','')}|{m.group(3)}|{m.group(4)}"])
