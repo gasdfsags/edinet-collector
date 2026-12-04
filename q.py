@@ -19,7 +19,7 @@ KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','Operat
  'ContractLiabilities','AdvancesReceived','ContractAssets','Receivable','WorkInProcess','MerchandiseAndFinishedGoods','RawMaterials','Inventories',
  'LoansPayable','BondsPayable','Borrowings','Bonds','Liabilities','IssuedShares',
  'UncompletedConstruction','RealEstateForSale',
- 'ExtraordinaryIncome','ExtraordinaryLoss','IncomeBeforeIncomeTaxes')   # 12/4 19:55 足し（確かめ役、H19・H25・H26 の損益の行）: 特別利益・特別損失・税引前当期純利益   # 未成工事支出金・未成工事受入金・販売用不動産・仕掛販売用不動産
+ 'ExtraordinaryIncome','ExtraordinaryLoss','IncomeBeforeIncomeTaxes','ShareholdingRatio')   # 12/4 19:55 足し（確かめ役、H19・H25・H26 の損益の行）: 特別利益・特別損失・税引前当期純利益   # 未成工事支出金・未成工事受入金・販売用不動産・仕掛販売用不動産
 # 12/2 23:30 足し（PLY さんの許し 12/2 23:28「残してよい」）: 有報（120）では文章の欄の一部を、非公開の側の texts_*.csv.gz にだけ書く。標準出力には出さない。
 # H2: 「主要な顧客」の語から 3,000字、「相手先」の語の 300字前から 3,000字。H5: 「生産、受注及び販売の実績」の欄の頭から 6,000字。
 TX3=any(k in os.environ['OUT'] for k in ('y2026','ytx_2023','ytx_2018'))
@@ -35,6 +35,9 @@ def snips(eid,v):
         if e.startswith('DescriptionOfBusiness'): out.append([e,'事業の内容',v[:20000]])
         elif e.startswith('BusinessPolicyBusinessEnvironmentIssuesToAddress'): out.append([e,'経営方針',v[:20000]])
         # 12/4 19:25 足し（調査方針のレビュー、H25）: 経営者による分析の欄を頭から 30,000字（今の「生産受注販売」はそのまま別に残す）
+        # 12/4 20:05 足し（調査方針のレビュー 48 の足し2、H28 の問8）: 役員の報酬等の欄を頭から 6,000字
+        elif 'Remuneration' in e and ('Officer' in e or 'Director' in e) and not e.startswith('Individual'):
+            out.append([e,'役員の報酬等',v[:6000]])
         elif e.startswith('ManagementAnalysisOfFinancialPosition'):
             out.append([e,'経営成績',v[:30000]])
             i=v.find('株主に対する特典')
