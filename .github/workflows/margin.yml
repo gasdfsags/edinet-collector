@@ -1,0 +1,32 @@
+# 信用残の週ごとの数を Yahoo から取る（向き2 の選ぶ期間 890社）。公開の側には道具だけを置く。
+# 並び・取った数は非公開の investment-os（枝 edinet-public）の margin_hist/ に置く。
+# 1回 330分で切り、残りがあれば次の回をすぐ始める。全部済めば margin_hist/<名>.done を置いて止まる。
+name: margin
+on:
+  workflow_dispatch:
+  schedule: [{cron: '23 */6 * * *'}]   # 切れた時の予備（済めば何もしない）
+permissions: {contents: read, actions: write}
+concurrency: {group: margin, cancel-in-progress: false}
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env: {TOKEN: '${{ secrets.PRIVATE_REPO_TOKEN }}', NAME: muki2, GAP: '3'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [ -z "$TOKEN" ] && { echo 'トークンなし'; exit 0; }
+          git clone -q --depth 1 --single-branch -b edinet-public "https://x-access-token:${TOKEN}@github.com/gasdfsags/investment-os.git" priv
+          cd priv; git config user.name collector; git config user.email collector@users.noreply.github.com; cd ..
+          [ -f priv/margin_hist/$NAME.done ] && { echo '済み'; exit 0; }
+          export DEADLINE=$(( $(date +%s) + 330*60 ))
+          # 30分ごとに途中までを押す
+          ( while sleep 1800; do cd priv; git add -A margin_hist; git commit -qm "margin $(date -u +%FT%H%M)" >/dev/null 2>&1 && for k in 1 2 3 4; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase --autostash >/dev/null 2>&1; sleep $((k*5)); done; cd ..; done ) & BG=$!
+          set +e; python3 tools/margin_hist.py priv/margin_hist/$NAME.q.txt priv/margin_hist/$NAME.csv > priv/margin_hist/$NAME.log.tmp 2>&1; rc=$?; set -e
+          kill $BG || true
+          tail -200 priv/margin_hist/$NAME.log.tmp >> priv/margin_hist/$NAME.log; rm -f priv/margin_hist/$NAME.log.tmp
+          [ $rc = 0 ] && date -u +%FT%H%M > priv/margin_hist/$NAME.done
+          cd priv; git add -A margin_hist; git commit -qm "margin $(date -u +%FT%H%M) rc=$rc" >/dev/null || true
+          for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase --autostash >/dev/null 2>&1; sleep $((k*7)); done; cd ..
+          if [ $rc = 3 ]; then GH_TOKEN=${{ github.token }} gh workflow run margin.yml --ref main -R ${{ github.repository }} || true; fi
+          [ $rc = 0 ] || [ $rc = 3 ]
