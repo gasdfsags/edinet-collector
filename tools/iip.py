@@ -5,6 +5,27 @@ OUT=os.environ.get('OUTDIR','priv/iip'); os.makedirs(OUT,exist_ok=True)
 UA='Mozilla/5.0 (compatible; data-collector; slow)'
 def get(u):
     with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':UA}),timeout=120) as r: return r.read()
+if os.environ.get('PROBE','')=='GPIF':
+    # 12/4 23:20 H33 替え（調査方針のレビュー 54 足し2）: GPIF の「保有全銘柄」を年度ごとに。robots.txt は 404（無い）、利用規約は私的使用の複製を認め、機械で取る事の断りは無い（12/4 確かめ）。間は 5秒。元のまま年度ごとのフォルダへ。
+    O=f'{OUT}/../gpif'; os.makedirs(O,exist_ok=True); L=[]
+    pages=[(str(y),f'https://www.gpif.go.jp/operation/state/{y}.html') for y in range(2013,2025)]+[('2025','https://www.gpif.go.jp/operation/last-years-results.html')]
+    for fy,u in pages:
+        try: h=get(u).decode('utf-8','replace')
+        except Exception as e: L.append([fy,u,'','','頁を読めない '+str(getattr(e,'code',''))]); print(fy,'頁を読めない'); time.sleep(5); continue
+        os.makedirs(f'{O}/{fy}',exist_ok=True); open(f'{O}/{fy}/_頁.html','w').write(h)
+        for m in re.finditer(r'href="([^"]+)"[^>]*>([^<]{0,80})',h):
+            l,tx=m.group(1),m.group(2)
+            if '保有' not in tx or '銘柄' not in tx: continue
+            l=urllib.parse.urljoin(u,l); fn=l.split('/')[-1]
+            time.sleep(5)
+            try:
+                with urllib.request.urlopen(urllib.request.Request(l,headers={'User-Agent':UA}),timeout=120) as r: b=r.read(); lm=r.headers.get('Last-Modified','')
+                open(f'{O}/{fy}/{fn}','wb').write(b); L.append([fy,l,tx.strip(),lm,len(b)]); print(fy,fn,len(b))
+            except Exception as e: L.append([fy,l,tx.strip(),'','失敗 '+str(getattr(e,'code',''))]); print(fy,fn,'失敗')
+        time.sleep(5)
+    with open(f'{O}/list.csv','w',newline='',encoding='utf-8') as f:
+        w=csv.writer(f); w.writerow(['年度','URL','リンクの字','Last-Modified','大きさ']); w.writerows(L)
+    raise SystemExit
 if os.environ.get('PROBE','').startswith('GET '):
     # 12/3: 経産省の robots.txt が 403 なので、同じ表を e-Stat（robots で可）から取る。入力 'GET 基準|名|URL ...'
     rr=urllib.robotparser.RobotFileParser(); rr.parse(get('https://www.e-stat.go.jp/robots.txt').decode('utf-8','replace').splitlines())
