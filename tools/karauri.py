@@ -6,9 +6,14 @@ P='priv/karauri'; os.makedirs(P,exist_ok=True)
 GAP=4.5; END=time.time()+float(os.environ.get('MINUTES','150'))*60
 codes=[r['code'] for r in csv.DictReader(open('priv/wiki/names.csv',encoding='utf-8'))]
 st_p=f'{P}/state.json'; st=json.load(open(st_p)) if os.path.exists(st_p) else {'done':{}}
+SLOW=[]
 def get(u):
-    req=urllib.request.Request(u,headers={'User-Agent':UA})
-    with urllib.request.urlopen(req,timeout=30) as r: return r.read().decode('utf-8','replace')
+    global GAP
+    t=time.time(); req=urllib.request.Request(u,headers={'User-Agent':UA})
+    with urllib.request.urlopen(req,timeout=30) as r: b=r.read().decode('utf-8','replace')
+    SLOW.append(time.time()-t); del SLOW[:-5]
+    if GAP<10 and len(SLOW)==5 and min(SLOW)>10: GAP=10; print('応答が遅いので間を10秒に',flush=True)
+    return b
 print('始め',len(codes),'済み',len(st['done']),flush=True)
 rp=urllib.robotparser.RobotFileParser(); rp.parse(get('https://karauri.net/robots.txt').splitlines()); time.sleep(GAP)
 print('robots 読めた',flush=True)
@@ -45,7 +50,7 @@ for c in codes:
     if any(w in low for w in STOP) and '空売り' not in h[:3000]: stop='止まる合図の文'; break
     rs=rows(h); seen={tuple(r) for r in rs}; back=0
     while len(rows(h))>=100 and time.time()<END:
-        if st.get('extra',0)>=12000: stop='足して読む頁が1万2千に届いた'; break  # 1万を越えたら知らせるだけ（方針のレビュー 12/4 7:35）
+        if st.get('extra',0)>=15000: stop='足して読む頁が1万5千に届いた'; break  # 上限 1万5千（方針のレビュー 12/4 9:48）
         old=min(r[0] for r in rs).replace('/','-')
         time.sleep(GAP)
         try: h=get(f'https://karauri.net/{c}/?date={old}')
