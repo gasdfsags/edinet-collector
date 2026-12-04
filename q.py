@@ -23,7 +23,8 @@ KEEP=('SummaryOfBusinessResults','KeyFinancialData','NetSales','Revenue','Operat
 # 12/2 23:30 足し（PLY さんの許し 12/2 23:28「残してよい」）: 有報（120）では文章の欄の一部を、非公開の側の texts_*.csv.gz にだけ書く。標準出力には出さない。
 # H2: 「主要な顧客」の語から 3,000字、「相手先」の語の 300字前から 3,000字。H5: 「生産、受注及び販売の実績」の欄の頭から 6,000字。
 TX3=any(k in os.environ['OUT'] for k in ('y2026','ytx_2023','ytx_2018'))
-TX=os.environ.get('TEXT','1' if DT=='120' else '0')=='1'; NUMS=os.environ.get('NUMS','0' if '_tx' in os.environ['OUT'] else '1')=='1'   # OUT に _tx がある行は文章の欄だけ
+TX=os.environ.get('TEXT','1' if (DT=='120' or (DT=='160' and TX3)) else '0')=='1';   # 12/4 足し（H26）: y2026 の名の半期報告書（160）も文を残す
+NUMS=os.environ.get('NUMS','0' if '_tx' in os.environ['OUT'] else '1')=='1'   # OUT に _tx がある行は文章の欄だけ
 def snips(eid,v):
     e=eid.split(':')[-1]; out=[]
     for kw in ('生産、受注及び販売の実績','生産，受注及び販売の実績','受注及び販売の実績','生産、受注及び販売の状況','受注及び販売の状況','販売の実績','販売の状況'):
