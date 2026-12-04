@@ -11,7 +11,7 @@ jobs:
   take:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    env: {TOKEN: '${{ secrets.PRIVATE_REPO_TOKEN }}', NAME: muki2, GAP: '3'}
+    env: {TOKEN: '${{ secrets.PRIVATE_REPO_TOKEN }}', NAME: muki2, GAP: '6'}
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -20,13 +20,14 @@ jobs:
           cd priv; git config user.name collector; git config user.email collector@users.noreply.github.com; cd ..
           [ -f priv/margin_hist/$NAME.done ] && { echo '済み'; exit 0; }
           export DEADLINE=$(( $(date +%s) + 330*60 ))
-          # 30分ごとに途中までを押す
-          ( while sleep 1800; do cd priv; git add -A margin_hist; git commit -qm "margin $(date -u +%FT%H%M)" >/dev/null 2>&1 && for k in 1 2 3 4; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase --autostash >/dev/null 2>&1; sleep $((k*5)); done; cd ..; done ) & BG=$!
-          set +e; python3 tools/margin_hist.py priv/margin_hist/$NAME.q.txt priv/margin_hist/$NAME.csv > priv/margin_hist/$NAME.log.tmp 2>&1; rc=$?; set -e
+          # 取りの道具は作業の場所（W）に書く。git の作業の木に直に書くと、pull --rebase で別のファイルに置き換わり、書いた分が消える（12/4 の1回目で起きた）。
+          W=$RUNNER_TEMP/w; mkdir -p $W; cp priv/margin_hist/$NAME.q.txt priv/margin_hist/$NAME.csv $W/; cp priv/margin_hist/$NAME.csv.gaveup $W/ 2>/dev/null || true
+          sync_push() { cp $W/$NAME.csv priv/margin_hist/; cp $W/$NAME.csv.gaveup priv/margin_hist/ 2>/dev/null || true; tail -300 $W/log.txt > priv/margin_hist/$NAME.log 2>/dev/null || true
+            cd priv; git add -A margin_hist; git commit -qm "margin $(date -u +%FT%H%M) $1" >/dev/null 2>&1; for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase --autostash >/dev/null 2>&1; sleep $((k*5)); done; cd ..; }
+          ( while sleep 1800; do sync_push; done ) & BG=$!
+          set +e; python3 tools/margin_hist.py $W/$NAME.q.txt $W/$NAME.csv > $W/log.txt 2>&1; rc=$?; set -e
           kill $BG || true
-          tail -200 priv/margin_hist/$NAME.log.tmp >> priv/margin_hist/$NAME.log; rm -f priv/margin_hist/$NAME.log.tmp
           [ $rc = 0 ] && date -u +%FT%H%M > priv/margin_hist/$NAME.done
-          cd priv; git add -A margin_hist; git commit -qm "margin $(date -u +%FT%H%M) rc=$rc" >/dev/null || true
-          for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase --autostash >/dev/null 2>&1; sleep $((k*7)); done; cd ..
+          sync_push rc=$rc
           if [ $rc = 3 ]; then GH_TOKEN=${{ github.token }} gh workflow run margin.yml --ref main -R ${{ github.repository }} || true; fi
           [ $rc = 0 ] || [ $rc = 3 ]
