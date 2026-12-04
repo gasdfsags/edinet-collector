@@ -32,6 +32,11 @@ def snips(eid,v):
     if TX3:
         if e.startswith('DescriptionOfBusiness'): out.append([e,'事業の内容',v[:20000]])
         elif e.startswith('BusinessPolicyBusinessEnvironmentIssuesToAddress'): out.append([e,'経営方針',v[:20000]])
+        # 12/4 19:25 足し（調査方針のレビュー、H25）: 経営者による分析の欄を頭から 30,000字（今の「生産受注販売」はそのまま別に残す）
+        elif e.startswith('ManagementAnalysisOfFinancialPosition'):
+            out.append([e,'経営成績',v[:30000]])
+            i=v.find('株主に対する特典')
+            if i>=0: out.append([e,'株主に対する特典',v[i:i+5000]])
         else:
             i=v.find('株主に対する特典')
             if i>=0: out.append([e,'株主に対する特典',v[i:i+5000]])
