@@ -59,6 +59,53 @@ if MODE=='map':
         if got: hit+=1
         if bad>30: break
     f.close(); print('見た会社',n,'記事が結び付いた',hit,'あいまいさ回避',amb,'失敗',bad); raise SystemExit
+
+if MODE=='official':
+    # 12/4 H21（方針のレビュー 43 の1）: 記事の頁（/wiki/<名>）から wgWikibaseItemId を取り、ウィキデータの /wiki/Q番号 の頁（robots で可）から
+    # 公式ウェブサイト（P856）を取る。1つのホストごとに5秒あけ、2つのホストを交互に読む。priv/wiki/official.csv（code,title,qid,url）。
+    import html as H
+    rj=robots('ja.wikipedia.org'); time.sleep(5); rw=robots('www.wikidata.org')
+    M=[r for r in csv.DictReader(open(f'{OUT}/map.csv',encoding='utf-8')) if r['title']]
+    done=set()
+    if os.path.exists(f'{OUT}/official.csv'): done={r['code'] for r in csv.DictReader(open(f'{OUT}/official.csv',encoding='utf-8'))}
+    new=not os.path.exists(f'{OUT}/official.csv'); f=open(f'{OUT}/official.csv','a',newline='',encoding='utf-8'); w=csv.writer(f)
+    if new: w.writerow(['code','title','qid','url'])
+    DL=time.time()+float(os.environ.get('MINUTES','150'))*60; n=0; got=0; bad=0; last={'j':0,'w':0}
+    def wait(h):
+        d=5-(time.time()-last[h])
+        if d>0: time.sleep(d)
+        last[h]=time.time()
+    for r in M:
+        if r['code'] in done: continue
+        if time.time()>DL: break
+        u='https://ja.wikipedia.org/wiki/'+urllib.parse.quote(r['title'])
+        if not (rj and rj.can_fetch(UA,u)): continue
+        wait('j')
+        try: b=get(u,'text/html').decode('utf-8','replace')
+        except urllib.error.HTTPError as e:
+            ERR[e.code]=ERR.get(e.code,0)+1
+            if e.code in (403,429): print('止める',e.code); break
+            bad+=1; continue
+        except Exception: bad+=1; continue
+        m=re.search(r'"wgWikibaseItemId":"(Q\d+)"',b); q=m.group(1) if m else ''; url=''
+        if q:
+            u2='https://www.wikidata.org/wiki/'+q
+            if rw and rw.can_fetch(UA,u2):
+                wait('w')
+                try:
+                    b2=get(u2,'text/html').decode('utf-8','replace')
+                    j=b2.find('id="P856"')
+                    if j>=0:
+                        mm=re.search(r'href="(https?://[^"]+)"',b2[j:j+6000]); url=H.unescape(mm.group(1)) if mm else ''
+                except urllib.error.HTTPError as e:
+                    ERR[e.code]=ERR.get(e.code,0)+1
+                    if e.code in (403,429): print('止める',e.code); break
+                except Exception: bad+=1
+        w.writerow([r['code'],r['title'],q,url]); f.flush(); n+=1; got+=bool(url)
+    left=sum(1 for r in M if r['code'] not in done)-n
+    print('読んだ記事',n,'公式の URL が有る',got,'失敗',bad,'失敗の型',ERR,'残り',left)
+    raise SystemExit
+
 if MODE=='views':
     M=[r for r in csv.DictReader(open(f'{OUT}/map.csv',encoding='utf-8')) if r['title']]
     done=set()
