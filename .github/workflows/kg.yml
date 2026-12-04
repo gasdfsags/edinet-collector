@@ -5,7 +5,7 @@ on:
     inputs:
       minutes: {default: '325'}
       gap: {default: '10'}
-  schedule: [{cron: '0 3 * * *'}]   # 日本時間 12:00 の1本（12/4 設計の決め: 間10秒で Yahoo の絞りが速さか数かを見る。朝の回は止めた）
+  schedule: [{cron: '17 3 * * *'}, {cron: '47 6 * * *'}]   # 日本時間 12:17 の1本（間10秒）。0分は GitHub の予定が混んで落ちるので外す。15:47 は始まらなかった時の控え（同じ日に済んだ会社は読まない）
 permissions: { contents: write }
 concurrency: { group: kg }
 jobs:
