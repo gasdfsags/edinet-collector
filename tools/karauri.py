@@ -30,6 +30,46 @@ def rows(h):
             out.append(td[:7]+['']*(7-len(td[:7]))+[m.group(1) if m else ''])
     return out
 n=err=0; stop=''
+REDO=os.environ.get('REDO','').split()
+if REDO:
+    # 12/5 足し（データ係の頼み）: 古い頁まで届かなかった会社を、今の表の一番古い日の頁から読み直す。止まった訳と、最後の頁の「前へ」の ?date= の有り無しを redo.csv に書く。
+    import datetime as D
+    LOG=[]
+    for c in REDO:
+        f=f'{P}/rows/{c}.csv'; rs=[r[:8] for r in csv.reader(open(f,encoding='utf-8'))][1:] if os.path.exists(f) else []
+        seen={tuple(r) for r in rs}; before=len(rs); back=0; why=''; h=''
+        while True:
+            if st.get('extra',0)>=15000: why='上限1万5千'; stop=why; break
+            old=min(r[0] for r in rs).replace('/','-')
+            time.sleep(GAP)
+            try: h=get(f'https://karauri.net/{c}/?date={old}')
+            except urllib.error.HTTPError as e:
+                why=f'HTTP {e.code}'
+                if e.code in (403,429,503): stop=why
+                break
+            except Exception as e: why='読めない '+type(e).__name__; break
+            st['extra']=st.get('extra',0)+1; back+=1
+            got=rows(h); new=[r for r in got if tuple(r) not in seen]
+            if not new:
+                d=D.date.fromisoformat(old)-D.timedelta(days=1); time.sleep(GAP)
+                try: h=get(f'https://karauri.net/{c}/?date={d}'); st['extra']+=1; back+=1
+                except Exception as e: why='1日前が読めない '+type(e).__name__; break
+                got=rows(h); new=[r for r in got if tuple(r) not in seen]
+                if not new: why=f'新しい行なし（頁の行 {len(got)}）'; break
+            rs+=new; seen.update(tuple(r) for r in new)
+            if len(got)<100: why=f'頁の行が100より少ない（{len(got)}）'; break
+            if back>400: why='400頁'; break
+        prev=bool(re.search(r'\?date=\d{4}-\d\d-\d\d',h)) if h else ''
+        rs.sort(key=lambda r:r[0],reverse=True)
+        with open(f,'w',newline='',encoding='utf-8') as fo:
+            w=csv.writer(fo); w.writerow(['計算日','空売り者','残高割合','増減率','残高数量','増減量','備考','f']); w.writerows(rs)
+        open(f'{P}/redo_last_{c}.html','w',encoding='utf-8').write(h or '')
+        LOG.append([c,before,len(rs),back,min(r[0] for r in rs) if rs else '',why,prev]); print(*LOG[-1],flush=True)
+        if stop: break
+    new_f=not os.path.exists(f'{P}/redo.csv')
+    with open(f'{P}/redo.csv','a',newline='',encoding='utf-8') as fo:
+        w=csv.writer(fo); new_f and w.writerow(['code','前の行','後の行','読んだ頁','一番古い日','止まった訳','最後の頁に前への日付の印']); w.writerows(LOG)
+    json.dump(st,open(st_p,'w'),ensure_ascii=False); print('足して読んだ頁',st.get('extra'),'止まった理由',stop or 'なし'); sys.exit(2 if stop else 0)
 for c in codes:
     if c in st['done']: continue
     if time.time()>END: break
