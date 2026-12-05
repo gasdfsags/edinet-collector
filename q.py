@@ -49,9 +49,13 @@ def snips(eid,v):
         i=v.find('主要な顧客')
         if i>=0: out.append([e,'主要な顧客',v[max(0,i-50):i+3000]])
     return out
-TXT=[]; SEGR=[]; SEG=(DT=='120')
+TXT=[]; SEGR=[]; SEG=(DT=='120'); OFFR=[]
+# 12/5 足し（調査方針のレビュー 62、H36）: 有報（120）の役員の状況の要素（氏名・役職・生年月日・所有株式数・任期など）を、会社独自の member の ctx のまま、足し合わせずに officers_*.csv.gz に残す。非公開の側だけ。
+# OUT に yaku がある回は役員の行だけ（数・文・セグメントは取らない）。
+YAKU='yaku' in os.environ['OUT']
+if YAKU: TX=False; NUMS=False; SEG=False
 def numbers(docid):
-    TXT.clear(); SEGR.clear()
+    TXT.clear(); SEGR.clear(); OFFR.clear()
     b,ct=get(f'https://api.edinet-fsa.go.jp/api/v2/documents/{docid}?type=5&Subscription-Key={K}',binary=True)
     if 'zip' not in ct and not b[:2]==b'PK': return None,'zipでない'
     rows=[]
@@ -65,6 +69,8 @@ def numbers(docid):
                 eid=r[0]
                 if TX and 'TextBlock' in eid and r[8]: TXT.extend(snips(eid,r[8]))
                 # 12/3 足し（H8 稼ぎ頭が替わった会社、方針のレビュー 28 の C）: 有報（120）の、コンテキストに事業（セグメント）が入った数の行だけを segs_*.csv.gz に分けて残す。数だけ。
+                if DT=='120' and 'InformationAboutDirectorsAndCorporateAuditors' in eid and 'TextBlock' not in eid and r[8]:
+                    OFFR.append([docid,eid.split(':')[-1][:120],(r[2] or '')[:200],r[3],r[4],r[5],r[7],r[8][:200]])
                 if SEG and 'Segment' in (r[2] or '') and 'TextBlock' not in eid:
                     try: float((r[8] or '').replace(',','')); SEGR.append([docid,eid,r[2][:160],r[3],r[4],r[5],r[7],r[8][:40]])
                     except ValueError: pass
@@ -112,6 +118,8 @@ while d<=end:
                         seen.add(t[2]); w.writerow([r['docID'],r['secCode'][:4],r.get('submitDateTime')]+t)
             if SEGR:
                 with gzip.open(f'{OUT}/segs_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(SEGR)
+            if OFFR:
+                with gzip.open(f'{OUT}/officers_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(OFFR)
             if rows:
                 with gzip.open(f'{OUT}/numbers_{s}.csv.gz','at',newline='',encoding='utf-8') as f: csv.writer(f).writerows(rows)
             done.add(r['docID']); n+=1
