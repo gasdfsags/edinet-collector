@@ -22,8 +22,8 @@ jobs:
           [ $rc -eq 1 ] && exit 1
           cd priv; git config user.name collector; git config user.email collector@users.noreply.github.com
           git add -A kg/titles kg/marks kg/state.json; git commit -qm "kg $(date -u +%FT%H%M)" >/dev/null || true
-          for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase >/dev/null 2>&1; sleep $((k*7)); done; cd ..
+          for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1 || true; sleep $((k*7)); done; cd ..
           git config user.name collector; git config user.email collector@users.noreply.github.com
           git add kg/marks_*.csv; git commit -qm "kg marks $(date -u +%FT%H%M)" >/dev/null || true
-          for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase >/dev/null 2>&1; sleep $((k*7)); done
+          for k in 1 2 3 4 5; do git push -q >/dev/null 2>&1 && break; git pull -q --rebase >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1 || true; sleep $((k*7)); done
           exit $rc
